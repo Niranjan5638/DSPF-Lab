@@ -1,0 +1,18 @@
+# SIEVE reproduction project — Python 3.12
+# Core simulation and figures
+numpy>=1.26
+pandas>=2.0
+matplotlib>=3.8
+
+# Notebook construction and execution
+nbformat>=5.9
+nbconvert>=7.0
+ipykernel>=6.29
+
+# Slide deck rebuild (optional: only needed for build/make_pptx.py)
+python-pptx>=0.6.23
+
+# Report rebuild (optional): needs a LaTeX distribution with pdflatex,
+# packages: geometry, amsmath, graphicx, booktabs, longtable, listings,
+# xcolor, caption, subcaption, tikz, enumitem, fancyhdr, titlesec,
+# hyperref, microtype, float, lmodern

@@ -1,0 +1,730 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\usepackage{float}
+
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=1pt,topsep=2pt}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+
+\definecolor{codebg}{gray}{0.96}
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{gray!50},
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  keywordstyle=\color{blue!60!black},
+  commentstyle=\color{green!40!black},
+  stringstyle=\color{red!50!black},
+  numbers=left, numberstyle=\tiny\color{gray}, numbersep=6pt,
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small SIEVE: Reproduction, Independent Evaluation and an Improvement}
+\fancyhead[R]{\small \thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+\newcommand{\mr}{\mathrm{mr}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\begin{document}
+
+% ---------------------------------------------------------------- title page
+\begin{titlepage}
+\centering
+\vspace*{1.2cm}
+{\Large\bfseries Reproduction, Independent Evaluation and Improvement of\\[2pt]
+SIEVE: A Turn-Key Cache Eviction Algorithm\par}
+\vspace{0.5cm}
+{\large A Research Project on\\[2pt]
+\emph{``SIEVE is Simpler than LRU: an Efficient Turn-Key Eviction Algorithm for Web Caches''}\\[2pt]
+Yazhuo Zhang, Juncheng Yang, Yao Yue, Ymir Vigfusson, K. V. Rashmi --- NSDI 2024\par}
+\vspace{1.6cm}
+\begin{tabular}{rl}
+\textbf{Course} & Data Structures and Programming Fundamentals\\
+\textbf{Programme} & MTech in Artificial Intelligence, First Year\\
+\textbf{Student} & Niranjan Rao\\
+\textbf{Date} & 10 December 2026\\
+\textbf{Environment} & Indus by Sarvam AI (Python 3.12 sandbox)\\
+\end{tabular}
+\vfill
+\begin{minipage}{0.86\textwidth}
+\small
+\textbf{Declaration of AI assistance.} The literature search, the simulator implementation,
+the experiments, the figures, the notebooks, the presentation and this report were produced
+with the assistance of an AI research assistant operating in the project environment. All
+experimental numbers reported here were produced by code contained in the submitted notebooks
+and are archived as CSV files in \code{SIEVE\_Experimental\_Results/}. All published values
+attributed to the original paper are transcribed from the paper and are labelled as such.
+No result in this report is invented.
+\end{minipage}
+\vspace{0.8cm}
+\end{titlepage}
+
+% ---------------------------------------------------------------- abstract
+\section*{Abstract}
+\addcontentsline{toc}{section}{Abstract}
+
+Web caches --- CDN edge nodes and in-memory key-value stores --- are limited by the algorithm that
+decides what to evict when they are full. Two decades of research produced increasingly complex
+policies (ARC, LIRS, TwoQ, and a family of learned policies) while production systems kept using FIFO
+and LRU, because complexity costs throughput, memory and maintainability. SIEVE (NSDI 2024) claims to
+break that trade-off: a single FIFO queue, one bit per object and one moving \emph{hand} that is
+simpler than LRU, yet more efficient than the state of the art on web-cache workloads, and free of
+locking on the hit path.
+
+This project reconstructs SIEVE from the paper, validates the reconstruction against an independent
+transcription of the paper's pseudocode, and reproduces its behaviour on synthetic workloads that
+follow the paper's own description of web traffic. The reconstruction is exact at the request level:
+35\,000 randomised requests over seven cache sizes produced identical hit/miss decisions, identical
+evictions, identical cache contents and identical hand positions. The reproduction is partial by
+necessity --- the paper's 1\,559 production traces (247 billion requests) are not available in this
+environment --- but the qualitative findings of the paper's synthetic section do reproduce: SIEVE
+reduces the miss ratio by 14.3\,\% relative to FIFO on average (against 8.3\,\% for CLOCK), keeps a
+markedly higher fraction of the truly popular objects than LRU, advances its hand from the tail to the
+head over time, and shows the phase-change spike the authors describe.
+
+The project then identifies a limitation from measured evidence rather than conjecture. SIEVE loses to
+LRU on exactly two of nine synthetic workload families --- both of them workloads whose popularity
+distribution changes --- and it is the only member of its family without a ghost queue, which the
+authors themselves flag as the reason it is not scan-resistant. Four candidate improvements were
+implemented and compared under identical traces, capacities and seeds: a ghost-assisted admission
+filter (SIEVE-G), a 2-bit visit counter (SIEVE-F), a segmented admission queue (SIEVE-Seg) and an
+adaptive hand reset (SIEVE-AR). SIEVE-G --- one extra dictionary lookup on the miss path, no extra
+per-object metadata, one bounded ghost of $0.25C$ ids --- reduces the miss ratio by 3.20\,\% on average
+over 16 workload/cache configurations and three seeds ($p=1.0\times10^{-5}$, paired $t$-test), by
+16.2\,\% on a bursty workload and by 17.4\,\% after a popularity phase change, while remaining neutral
+on stationary Zipfian traffic. It is the best of nine algorithms on the evaluation grid, ahead of ARC
+and S3-FIFO. Its cost is 31--36\,\% more Python CPU per request and one new parameter.
+
+\vspace{0.3cm}
+\noindent\textbf{Keywords:} cache eviction, SIEVE, LRU, CLOCK, ARC, S3-FIFO, web caching, ghost cache,
+lazy promotion, quick demotion, miss ratio, reproducibility, simulation.
+
+\tableofcontents
+\newpage
+
+% ================================================================ 1
+\section{Introduction}
+
+A cache is a small fast store in front of a large slow one. It works because requests are not
+uniformly distributed: a small set of objects accounts for a large share of the traffic. The cache
+serves those objects from memory, and the origin --- the backend database, the storage array, the
+origin CDN tier --- is spared the work. Every cache is smaller than the set of objects it could serve,
+so when it is full it must throw something away. The rule that decides what to throw away is the
+\emph{eviction algorithm}, and it determines both how effective the cache is (the \emph{miss ratio})
+and how much it costs to run (throughput, memory, code complexity).
+
+The economics are large. Netflix reportedly used 18\,000 servers to cache over 14\,PB of application
+data in 2021, and Twitter had hundreds of clusters with hundreds of terabytes of DRAM for in-memory
+caching. A one-percentage-point reduction in the miss ratio of a cache that size is a visible change in
+backend load, network bandwidth and user latency.
+
+Decades of research went into improving the miss ratio, and the improvements are real but expensive.
+ARC and CAR adapt between recency and frequency with four lists; LIRS, TwoQ, SLRU and MQ manage several
+queues with tuned partitions; LHD, LeCaR, LRB, CACHEUS and GLCache add learning machinery. Each step
+added code, per-object metadata and parameters. Meanwhile the systems that actually serve traffic ---
+Nginx, Varnish, Apache Traffic Server, Redis, Memcached, groupcache --- stayed with FIFO, LRU and CLOCK.
+The gap between research and deployment is not a lack of ideas; it is a lack of ideas that are cheap
+enough to run.
+
+SIEVE is an attempt to close that gap by going in the opposite direction. Its authors noticed that a
+decades-old algorithm, FIFO-Reinsertion (equivalently CLOCK or Second Chance), can be improved by
+changing one decision: when the hand finds an object that has been used since the last sweep, CLOCK
+moves it back to the head of the queue; SIEVE leaves it exactly where it is. From that single change
+follows a queue that partitions itself into ``new'' objects near the head and ``proven'' objects
+towards the tail, a hand that sweeps quickly through the proven objects and lingers where new ones
+arrive, and --- on the authors' evaluation of 1\,559 traces --- the best miss ratio of eleven
+algorithms on more than 45\,\% of those traces.
+
+\subsection*{What this project does}
+
+The project is a full research cycle on one paper, for a first-year MTech course in Data Structures and
+Programming Fundamentals. It does five things:
+
+\begin{enumerate}
+  \item \textbf{Understands the paper.} Motivation, problem statement, algorithm, data structures,
+        complexity, experimental methodology, results, limitations (Sections~\ref{sec:bg}--\ref{sec:method}).
+  \item \textbf{Reconstructs the algorithm in Python} with an explicit mapping from the paper's
+        pseudocode to code, and validates it against an independent transcription of that pseudocode
+        (Sections~\ref{sec:impl}--\ref{sec:test}).
+  \item \textbf{Reproduces the experiments} at the highest tier the environment allows, and states
+        exactly which results could not be reproduced and why (Sections~\ref{sec:repro}--\ref{sec:pubvsrep}).
+  \item \textbf{Builds an independent simulation} to probe behaviour beyond the paper's own setup, and
+        identifies a limitation from that evidence (Sections~\ref{sec:sim}--\ref{sec:gap}).
+  \item \textbf{Proposes, implements and evaluates an improvement}, selecting it on experimental
+        grounds rather than preference (Sections~\ref{sec:cand}--\ref{sec:results}).
+\end{enumerate}
+
+Everything is delivered as executable artefacts: two Jupyter notebooks that regenerate every number
+and figure, a results directory of CSV files and PNG figures, this report, and a slide deck.
+
+\subsection*{A note on honesty}
+
+Three kinds of numbers appear in this report and they are never mixed:
+
+\begin{itemize}
+  \item \textbf{Paper-reported} values, transcribed from the PDF and marked as such in every table;
+  \item \textbf{Reproduced} values, measured by the reconstruction in this environment;
+  \item \textbf{New} values, measured on workloads designed here.
+\end{itemize}
+
+Where a comparison would be meaningless (different workload, different baseline implementation), the
+report says so instead of forcing a number. Two results in this project came out against the paper's
+claims and are reported as such: SIEVE did not beat ARC on the synthetic workloads used here, and the
+paper's ``SIEVE is not scan-resistant'' warning did not reproduce with one-off scans. Both are
+discussed in Sections~\ref{sec:pubvsrep} and~\ref{sec:extended}.
+
+% ================================================================ 2
+\section{Background: web caches and cache replacement}
+\label{sec:bg}
+
+\subsection{What a web cache is, and what it is measured by}
+
+A \emph{web cache} is a store of HTTP objects (CDN edge caches) or of arbitrary key-value pairs
+(in-memory caches such as Memcached, Pelikan and CacheLib). A request for object $x$ is either a
+\emph{hit} (served from the cache) or a \emph{miss} (fetched from the origin and, usually, inserted
+into the cache). Two families of metrics describe a cache.
+
+\textbf{Efficiency} is measured by the object miss ratio
+\begin{equation}
+\mr = \frac{\#\text{misses}}{\#\text{requests}},
+\end{equation}
+and by the byte miss ratio, which weights each request by the size of the object and is what a CDN
+cares about, because a CDN pays for bytes. Lower is better in both.
+
+\textbf{Throughput and scalability} are measured in operations per second (Mops) and by how throughput
+grows with the number of threads. A cache hit in strict LRU writes shared state (the object moves to
+the head of a list), which forces locking or atomic operations and limits scaling. An algorithm that
+does no work on a hit scales better, and SIEVE is designed around exactly that.
+
+\subsection{Why an eviction algorithm is needed}
+
+If the cache could hold every object, no eviction would ever be needed and the miss ratio would be
+whatever the compulsory misses allow. Real caches are orders of magnitude smaller than the object
+population, so every miss on a full cache forces a choice: which cached object is discarded. The choice
+is a prediction about the future --- discard the object that is least likely to be requested again.
+With perfect knowledge of the future, Belady's algorithm (discard the object whose next request is
+farthest away) is optimal; it is not implementable online, but it is the yardstick.
+
+Three practical difficulties shape the design space:
+
+\begin{enumerate}
+  \item \textbf{Popularity is heavy-tailed but noisy.} Web workloads follow a generalised Zipf
+        distribution, in which the object of rank $i$ has relative frequency $1/i^{\alpha}$ with
+        $\alpha$ typically between 0.55 and 1.5. Most objects are requested once; a few are requested
+        constantly. Distinguishing ``popular'' from ``requested once so far'' requires seeing an object
+        more than once, which means it must survive in the cache long enough to be seen again.
+  \item \textbf{Scans and loops destroy naive policies.} A sequential scan of cold objects evicts
+        everything useful in an LRU cache. This is why production systems add scan resistance, and why
+        the paper's §7.2 warns that SIEVE, which has no ghost cache, is not scan-resistant on
+        block-cache workloads.
+  \item \textbf{Popularity changes.} New content appears continuously; a viral object appears and
+        disappears. A policy that has committed to a set of objects must be able to change its mind.
+\end{enumerate}
+
+\subsection{The two properties the paper builds on}
+
+The paper adopts a framing from earlier work: efficient eviction algorithms tend to have two
+properties.
+
+\textbf{Lazy promotion.} Promotion work is deferred to eviction time. FIFO has no promotion at all;
+LRU promotes eagerly, on every hit; CLOCK and SIEVE promote lazily, when the hand passes. Lazy
+promotion buys throughput (no work on the hot path) and efficiency (the decision is made with more
+information about the object).
+
+\textbf{Quick demotion.} Most newly inserted objects are worthless and should leave quickly. Policies
+that keep a separate small admission region --- TwoQ, LIRS, ARC's $T_1$, S3-FIFO's small queue ---
+implement this explicitly. SIEVE implements it implicitly: because survivors keep their position, new
+objects stay clustered at the head, and the hand, which lingers near the head, examines them almost
+immediately.
+
+SIEVE's claim is that it is the simplest algorithm that has both properties at once.
+
+% ================================================================ 3
+\section{LRU and the existing approaches}
+\label{sec:lru}
+
+\subsection{LRU}
+
+LRU keeps objects in a doubly linked list ordered by last access. A hit moves the object to the head
+(eager promotion). The eviction candidate is always the tail: the least recently used object. Its
+assumption is that recency predicts the future, which is true for workloads with strong temporal
+locality and false for the long tail of a power-law workload, where the least recently used object may
+simply be one that is rarely requested rather than one that is no longer requested.
+
+Cost: two pointers per object (16\,B), a list operation and a lock or atomic on every hit, and a
+throughput that plateaus as threads are added, because all hits contend on the same list heads.
+
+\subsection{CLOCK, Second Chance, FIFO-Reinsertion}
+
+These three names describe one algorithm: a FIFO queue plus one reference bit per object. On eviction
+a hand walks from the tail; objects whose bit is set are given a second chance --- the bit is cleared
+and the object is retained --- and the first object with a clear bit is evicted. FIFO-Reinsertion moves
+the retained object to the head; CLOCK replaces in place. Either way, survivors get mixed with newly
+inserted objects, so there is no clean separation between ``new'' and ``proven''.
+
+Cost: one extra bit (17\,B with two pointers), no work on a hit beyond setting the bit, so it scales
+well. The paper's own measurements put CLOCK well ahead of LRU on web workloads (15\,\% mean reduction
+of FIFO's miss ratio against SIEVE's 21\,\% on the CDN1 dataset), which is why CLOCK, not LRU, is
+SIEVE's real ancestor.
+
+\subsection{Multi-queue and adaptive policies}
+
+\textbf{ARC} (Megiddo and Modha, 2003) keeps two real lists, $T_1$ (objects seen once) and $T_2$
+(objects seen at least twice), plus two ghost lists $B_1$ and $B_2$ that remember recently evicted ids,
+and adapts the target size $p$ of $T_1$ from ghost hits. It is parameter-free in the sense that it
+needs no tuning, but it is 4 lists and roughly 170 lines of implementation in a simulator, and its
+adaptation can shrink $T_1$ to almost nothing, which hurts at small cache sizes.
+
+\textbf{LIRS, TwoQ, SLRU, MQ} add more queues and tuned partitions (TwoQ reserves a fixed 25\,\% for new
+objects; LIRS uses a 1\,\% queue plus an inter-reference-recurrence stack).
+
+\textbf{LHD, LeCaR, LRB, CACHEUS, GLCache} add learning: a decision-maker that chooses among eviction
+candidates suggested by simpler policies. They buy a few percent of miss ratio at 40--54\,B of
+per-object metadata and a large number of parameters.
+
+The paper's argument, which the numbers support, is that this complexity has poor returns: on 1\,559
+traces the sophisticated policies beat everything else on a minority of traces, and many lose to
+CLOCK on a substantial fraction.
+
+% ================================================================ 4
+\section{Overview of the original paper}
+\label{sec:paper}
+
+\subsection{Bibliographic details}
+
+\begin{itemize}
+  \item \textbf{Title:} SIEVE is Simpler than LRU: an Efficient Turn-Key Eviction Algorithm for Web Caches.
+  \item \textbf{Authors:} Yazhuo Zhang (Emory), Juncheng Yang (CMU), Yao Yue (Pelikan Foundation),
+        Ymir Vigfusson (Emory \& Keystrike), K.~V. Rashmi (CMU).
+  \item \textbf{Venue:} 21st USENIX Symposium on Networked Systems Design and Implementation (NSDI '24),
+        16--18 April 2024, Santa Clara. 18 pages, 14 figures, 3 tables, 106 references.
+  \item \textbf{Artefacts:} simulator and prototypes at \code{github.com/cacheMon/NSDI24-SIEVE}
+        (Apache-2.0); the simulator is a snapshot of libCacheSim; the paper also publishes links to the
+        five production cache libraries it patched (groupcache, mnemonist, lru-rs, lru-dict, CacheLib).
+\end{itemize}
+
+\subsection{Contributions claimed by the authors}
+
+\begin{enumerate}
+  \item The design of SIEVE: a cache eviction algorithm that is simpler than LRU and more efficient
+        than the state of the art on web-cache workloads.
+  \item Evidence of simplicity: SIEVE was implemented in five production cache libraries with fewer
+        than 20 lines of change on average (21, 12, 16 and 21 lines for groupcache, mnemonist, lru-rs
+        and lru-dict; CacheLib's optimisations made a line count meaningless).
+  \item Evidence of efficiency: on 1\,559 traces from 7 datasets, SIEVE has a lower miss ratio than
+        nine state-of-the-art algorithms on more than 45\,\% of the traces, where the runner-up manages
+        15\,\%.
+  \item Evidence of scalability: a CacheLib prototype reaches twice the throughput of an optimised
+        16-thread LRU, and 16--17\,\% more at one thread.
+  \item SIEVE as a \emph{cache primitive}: replacing the LRU components of ARC, TwoQ and LeCaR with
+        SIEVE improves all three (ARC-SIEVE reduces ARC's miss ratio by 3.7\,\% on average, up to
+        62.5\,\%).
+\end{enumerate}
+
+\subsection{Our reading of what the paper establishes}
+
+Separating the authors' claims from our interpretation: the paper establishes, with strong evidence,
+that (i) on the traces it evaluates, a one-bit FIFO variant with a moving hand is competitive with or
+better than much more complex policies, and (ii) the mechanism is explainable --- lazy promotion plus
+quick demotion plus a self-adjusting popularity threshold. It does \emph{not} establish that SIEVE is
+universally better: the paper is explicit that TwoQ and LHD beat it at very small cache sizes, that
+SIEVE is not scan-resistant on block-cache workloads, and that its advantage is measured on web-cache
+traces specifically.
+
+% ================================================================ 5
+\section{Problem statement and research motivation}
+\label{sec:problem}
+
+The paper addresses a deployment problem rather than a purely algorithmic one. Stated precisely:
+
+\begin{quote}
+\emph{Given a cache that must evict on a miss, can an eviction policy achieve state-of-the-art miss
+ratios on web-cache workloads while remaining as simple, as cheap in metadata, as free of parameters,
+and as scalable as FIFO/LRU --- so that it can be adopted in existing production systems with a small,
+reviewable code change?}
+\end{quote}
+
+Why existing approaches are insufficient for that goal:
+
+\begin{itemize}
+  \item \textbf{LRU} is simple and scalable-ish but weak on power-law workloads, and its eager
+        promotion makes hits expensive.
+  \item \textbf{CLOCK/FIFO-Reinsertion} is cheap but reinserts survivors at the head, mixing them with
+        new objects and giving new objects too much protection.
+  \item \textbf{ARC, LIRS, TwoQ, SLRU, MQ} improve the miss ratio but require multiple structures,
+        tuned partitions, and more metadata; they are rarely deployed.
+  \item \textbf{Learned policies} improve further but need dozens of bytes of metadata per object ---
+        a serious cost when objects are tens of bytes --- and are hard to debug; the paper notes two
+        different bugs in LIRS implementations in widely used simulators.
+\end{itemize}
+
+The theoretical motivation is that lazy promotion and quick demotion can be obtained without multiple
+queues: the position of an object in a single queue plus one bit and one moving pointer is enough
+information. The practical motivation is deployability: fewer than 20 lines of change.
+
+% ================================================================ 6
+\section{The SIEVE algorithm}
+\label{sec:sieve}
+
+\subsection{Data structures}
+
+\begin{itemize}
+  \item \textbf{One FIFO queue} holding the cached objects in insertion order. A doubly linked list
+        (or an equivalent array of slots) gives $O(1)$ unlink and insert-at-head.
+  \item \textbf{One \code{visited} bit} per cached object.
+  \item \textbf{One \code{hand} pointer} into the queue. Unlike FIFO, LRU and CLOCK, the eviction
+        candidate is \emph{not} always the tail; it is wherever the hand currently is.
+  \item \textbf{A hash table} from object id to queue node, for $O(1)$ membership tests.
+\end{itemize}
+
+The total per-object state is two pointers and one bit, i.e.\ 17\,B with 8-byte pointers --- the same
+as CLOCK and one byte more than LRU.
+
+\subsection{Operations}
+
+\begin{description}[leftmargin=1.2em]
+  \item[Hit.] Set \code{visited}$\,\leftarrow\,1$. Nothing else: no list surgery, no lock, no pointer
+        update. If the bit is already 1, there is literally nothing to do.
+  \item[Miss, cache not full.] Insert at the head with \code{visited}$\,\leftarrow\,0$.
+  \item[Miss, cache full.] Start at the hand (or at the tail if the hand is null). While the object
+        under the hand has \code{visited}$=1$, clear the bit and step towards the head (wrapping to the
+        tail if the head is passed). Evict the first object with \code{visited}$=0$. Set the hand to the
+        object just behind the evicted one (towards the head). Insert the new object at the head with
+        \code{visited}$\,\leftarrow\,0$.
+\end{description}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0pt, every node/.style={font=\small}]
+  % head .... tail layout, two rows
+  \def\w{1.25}
+  \foreach \i/\lab/\col in {0/{head}/blue!12,1/{}/blue!6,2/{}/blue!3,3/{}/gray!15,4/{}/gray!22,5/{tail}/gray!30} {
+    \node[draw, minimum width=\w cm, minimum height=0.85cm, fill=\col] (n\i) at (\i*\w,0) {\lab};
+  }
+  \node[above=2pt of n0, font=\scriptsize] {newest};
+  \node[above=2pt of n5, font=\scriptsize] {oldest};
+  \node[below=2pt of n0, font=\scriptsize] {insert here};
+  \node[below=2pt of n3, font=\scriptsize, align=center] {hand walks\\this way $\rightarrow$};
+  \draw[-{Latex[length=2mm]}] (3*\w+0.1,-0.55) -- (5*\w-0.15,-0.55);
+  \draw[{Latex[length=2mm]}-] (0.15,-0.9) -- (3*\w,-0.9) node[midway, below, font=\scriptsize] {survivors keep their position};
+  % second row: what happens
+  \node[draw, rounded corners, fill=blue!6, text width=4.1cm, align=left, font=\scriptsize, anchor=north west]
+    at (-0.05,-1.5) {\textbf{new objects}\\visited $=0$\\examined soon};
+  \node[draw, rounded corners, fill=gray!12, text width=4.1cm, align=left, font=\scriptsize, anchor=north west]
+    at (4.4,-1.5) {\textbf{survivors}\\visited $=1$ $\rightarrow$ cleared\\kept in place};
+\end{tikzpicture}
+\caption{The SIEVE queue. New objects enter at the head; the hand walks from the tail towards the head,
+clearing visited bits and evicting the first object whose bit is clear. Survivors are not moved, so
+proven objects drift towards the tail and new objects stay clustered at the head, where the hand
+arrives quickly.}
+\label{fig:queue}
+\end{figure}
+
+\subsection{Pseudocode}
+
+\begin{lstlisting}[language=Python, caption={SIEVE, Algorithm 1 of the paper, transcribed.}, label={lst:sieve}]
+# on request x
+if x is in T:                        # cache hit
+    x.visited = 1
+else:                                # cache miss
+    if |T| == C:                     # cache full
+        o = p                        # p is the hand
+        if o is NULL: o = tail of T
+        while o.visited == 1:
+            o.visited = 0
+            o = o.prev               # towards the head
+            if o is NULL: o = tail of T
+        p = o.prev                   # hand moves behind the victim
+        discard o from T             # eviction
+    insert x at head of T
+    x.visited = 0
+\end{lstlisting}
+
+\subsection{Worked example}
+
+Capacity 3, requests $1,2,3,1,4,5$; the queue is written head first, $^{*}$ marks \code{visited}$=1$.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{clllp{5.2cm}}
+\toprule
+\# & Request & Result & Queue after & Why \\
+\midrule
+1 & 1 & miss & $[1]$ & not full, insert at head \\
+2 & 2 & miss & $[2,1]$ & insert at head \\
+3 & 3 & miss & $[3,2,1]$ & insert at head \\
+4 & 1 & \textbf{hit} & $[3,2,1^{*}]$ & set the bit; position unchanged \\
+5 & 4 & miss & $[4,3,1^{*}]$ & hand at 1 (visited): clear, step to 2; 2 is clean: evict \\
+6 & 5 & miss & $[5,4,1^{*}]$ & hand at 3, clean: evict \\
+\bottomrule
+\end{tabular}
+\caption{Step-by-step execution of SIEVE on a three-object cache. Request 4 shows lazy promotion
+(nothing moves); request 5 shows sifting (the popular object is skipped, the one-hit wonder is evicted).}
+\label{tab:trace}
+\end{table}
+
+This trace is asserted in the test suite, and the notebook prints it from the implementation, so the
+table is checked against real output rather than written by hand.
+
+\subsection{Why it works: lazy promotion, quick demotion, self-adjusting threshold}
+
+Because survivors stay put and new objects enter at the head, the queue acquires an implicit structure:
+positions near the head hold recently admitted objects, positions near the tail hold objects that have
+survived several sweeps. The hand starts at the tail and moves towards the head; each sweep clears the
+bits of survivors, so a second sweep passes through them quickly and reaches the head --- the region
+where new objects are waiting. Two consequences follow.
+
+\begin{enumerate}
+  \item \textbf{Quick demotion.} A newly inserted object is examined within roughly one sweep, not
+        after a full LRU lifetime. One-hit wonders leave quickly, which is what makes room for popular
+        objects.
+  \item \textbf{A dynamic popularity threshold.} An object stays cached only if it is requested often
+        enough to be re-marked between two visits of the hand. When many objects are evicted in a
+        sweep, the hand moves slowly through the queue, so the interval between examinations grows and
+        the threshold becomes more permissive; when few are evicted, the hand races and the threshold
+        tightens. The mesh of the sieve adapts itself.
+\end{enumerate}
+
+% ================================================================ 7
+\section{Data structures and algorithmic complexity}
+\label{sec:ds}
+
+\subsection{Representation used in this project}
+
+The paper describes a doubly linked list. This project uses a \emph{slot arena}: parallel arrays
+\code{prev[]}, \code{next[]}, \code{obj[]} indexed by a slot number, plus \code{head}, \code{tail} and a
+free list. A slot \emph{is} a list node, so the algorithm is unchanged, but no Python object is
+allocated per request and the \code{visited} flags live in one contiguous \code{bytearray}. The
+orientation matches the pseudocode: \code{prev[]} points towards the head (newer) and \code{next[]}
+towards the tail (older), so the hand walks \code{prev[]}, exactly as Algorithm~1 does.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lll}
+\toprule
+Paper concept & Implementation & Notes \\
+\midrule
+FIFO queue $T$ & slot arena (\code{prev}, \code{next}, \code{obj}) & no per-request allocation \\
+\code{visited} bit & \code{bytearray(C)} & 1 byte, not 1 bit (conservative) \\
+\code{hand} $p$ & integer slot, $-1$ = \code{NULL} & matches Alg.~1 line 6 \\
+hash table & Python \code{dict} id $\rightarrow$ slot & $O(1)$ lookup \\
+\code{o.prev} walk & \code{prev[]} & towards the head \\
+\bottomrule
+\end{tabular}
+\caption{Mapping from the paper's data structures to the implementation.}
+\label{tab:map}
+\end{table}
+
+\subsection{Complexity}
+
+\begin{itemize}
+  \item \textbf{Hit:} $O(1)$ --- one dictionary lookup, one byte write.
+  \item \textbf{Miss with room:} $O(1)$.
+  \item \textbf{Miss with eviction:} $O(1)$ amortised. A single eviction may examine many objects, but
+        every examination clears a visited bit that only a future hit can set again. Charging each
+        examination to the hit that set the bit gives $O(1)$ amortised over any request sequence, with
+        a worst case of $O(C)$ for a single operation (all objects marked).
+  \item \textbf{Space:} $O(C)$ slots, $O(C)$ bits; 17\,B per object with 8-byte pointers and one flag
+        byte, matching Table~3 of the paper.
+\end{itemize}
+
+The amortised argument is worth stating carefully because it is the reason SIEVE is fast in practice:
+the hand cannot spin. Total hand steps over a trace of $n$ requests is at most $n + C$ (one step per
+request, plus at most one full lap to start), which is why the measured cost per request
+(Section~\ref{sec:results}) is close to that of FIFO.
+
+% ================================================================ 8
+\section{Mathematical and technical analysis}
+\label{sec:math}
+
+The paper's §5.2 gives a short analysis of why retained objects are more popular than evicted ones.
+This section restates it and adds two derivations that are ours.
+
+\subsection{Notation (from the paper)}
+
+Let the queue positions be $p=0$ (tail) to $p=C-1$ (head). Let $T^r_p$ be the logical time at which the
+object at position $p$ in round $r$ is examined (during an eviction) or inserted. The logical clock $T$
+advances by one for every object examined, whether it is evicted or retained.
+
+For an old object $x$ at position $p$ in round $r$, the \emph{inter-examination time} is
+\begin{equation}
+I_e(p^r) = T^r_p - T^{r-1}_{p'},
+\end{equation}
+where $p' \ge p$ was its position in the previous round. For a new object it is the time between
+insertion and examination. The \emph{inter-arrival time} $I_a(x^r)$ is the logical time between the
+first and the last request to $x$ in round $r$; it is infinite if $x$ was not requested.
+
+\subsection{The paper's invariant}
+
+For two consecutively retained objects $x_1$ at $p_1$ and $x_2$ at $p_2=p_1+1$,
+\begin{equation}
+T^r_{p_2} - T^r_{p_1} = 1, \qquad
+T^{r-1}_{p'_2} - T^{r-1}_{p'_1} \ge 1,
+\end{equation}
+so $I_e(p^r_1) \ge I_e(p^r_2)$: among retained objects, the one closer to the head has the smaller
+inter-examination time. Since an object is retained only if it was requested within its
+inter-examination window,
+\begin{equation}
+I_a(x^r) \;\le\; I_e(p^r_x) \;\le\; I_e(p^r_0),
+\label{eq:invariant}
+\end{equation}
+i.e.\ every retained object is at least as popular --- under the independent reference model with
+Poisson arrivals --- as the threshold set by the tail object's inter-examination time.
+
+\subsection{Derivation 1: the threshold adapts in the right direction (ours)}
+
+Let $k_r$ be the number of objects evicted in round $r$ and $C$ the cache size. Each examination
+advances the logical clock by one, so the number of examinations in a round is
+\begin{equation}
+N_r = k_r + s_r,
+\end{equation}
+where $s_r$ is the number of retained (surviving) objects examined. Because every position of the queue
+is visited once per round, $N_r \ge C$, and a sweep that evicts more objects necessarily spends more
+time per position, hence
+\begin{equation}
+I_e(p^r_0) \;\propto\; \frac{N_r}{C} \;=\; 1 + \frac{k_r - (C - s_r)}{C}.
+\end{equation}
+When many objects are evicted ($k_r$ large), $I_e(p^r_0)$ grows and the acceptance threshold loosens,
+so more objects are retained next round; when few are evicted, the threshold tightens. This is the
+``mesh size'' argument of the paper, expressed as a proportionality: the sieve self-tunes towards a
+steady state in which the number of objects admitted per round equals the number evicted.
+
+\subsection{Derivation 2: expected survival of an object of known popularity (ours)}
+
+Under the independent reference model, suppose object $x$ is requested with probability $q_x$ per
+request and has just been inserted. It survives one full sweep of length $\ell$ requests if it is
+requested at least once in that window, i.e.\ with probability
+\begin{equation}
+P(\text{survive one sweep}) = 1 - (1-q_x)^{\ell}.
+\end{equation}
+Since a sweep is longer when the cache is more contended, popular objects are protected
+disproportionately: for $q_x \ell \ll 1$ the survival probability is $\approx q_x \ell$, so it is
+\emph{linear} in popularity, whereas LRU's tenure is roughly the time until $C$ distinct objects have
+been requested, independent of $q_x$. This is the quantitative version of the popular-object-ratio
+result measured in Section~\ref{sec:repro}: the metric separates SIEVE from LRU far more sharply than
+the miss ratio does.
+
+\subsection{What the analysis does not establish}
+
+The analysis is asymptotic and model-based. It assumes independent requests, which real traces violate
+(temporal correlation, diurnal patterns, object updates), and it says nothing about the constant
+factors --- the number of examinations per request --- that determine throughput. The paper's
+throughput claims rest on measurements, not on this analysis, and so do ours.
+
+% ================================================================ 9
+\section{Research objectives and questions}
+\label{sec:obj}
+
+\subsection{Objectives}
+
+\begin{enumerate}
+  \item Reconstruct SIEVE faithfully in Python, with an explicit mapping from pseudocode to code.
+  \item Validate the reconstruction independently, not by inspection.
+  \item Reproduce the paper's experiments at the highest tier the environment permits, and state the
+        tier for each.
+  \item Build an independent simulation to probe behaviour the paper does not report (workload churn,
+        scans, loops, uniform traffic).
+  \item Identify a limitation from evidence and propose an improvement that is defensible in cost as
+        well as in gain.
+  \item Produce complete, defensible academic deliverables: report, notebooks, slides, result files.
+\end{enumerate}
+
+\subsection{Research questions}
+
+\begin{description}[leftmargin=1.4em]
+  \item[RQ1] Does a Python reconstruction of SIEVE behave identically to the paper's pseudocode?
+  \item[RQ2] Does SIEVE's efficiency advantage over LRU, FIFO and CLOCK reproduce on synthetic
+        power-law workloads, across cache sizes and popularity skews?
+  \item[RQ3] Do the paper's mechanistic claims reproduce --- the hand's trajectory, the phase-change
+        spike, the popular-object-ratio advantage?
+  \item[RQ4] Under which workloads, if any, does SIEVE lose to LRU or ARC?
+  \item[RQ5] Can a bounded ghost queue used as an admission filter remove that weakness without
+        giving up SIEVE's simplicity, metadata budget or advantage on stationary workloads?
+  \item[RQ6] What does the improvement cost, in CPU and in parameters?
+\end{description}
+
+% ================================================================ 10
+\section{Literature and source review}
+\label{sec:lit}
+
+\subsection{Primary source}
+
+The paper itself (NSDI '24) is the authority for the algorithm, the claims and the reported numbers.
+The PDF supplied with the project was read in full; its Algorithm~1, Table~1 (datasets), Table~3
+(lines of code and metadata) and the experimental section were transcribed directly.
+
+\subsection{Verified external sources}
+
+\begin{longtable}{p{3.0cm}p{3.4cm}p{2.2cm}p{5.6cm}}
+\caption{Source register (abridged; the full register is \code{REFERENCES.md}).}\\
+\toprule
+Source & Author / organisation & Type & Use in this project \\
+\midrule
+\endfirsthead
+\toprule
+Source & Author / organisation & Type & Use in this project \\
+\midrule
+\endhead
+\code{cacheMon/}\allowbreak\code{NSDI24-SIEVE} (GitHub) & cacheMon (Zhang, Yang et al.) & Code, Apache-2.0 &
+Cloned (shallow). The simulator's \code{Sieve.c} was read to confirm the hand's
+initialisation, wrap-around and the \code{pointer = obj->queue.prev} update, i.e.\ to check that our
+Algorithm~1 transcription matches the authors' implementation. No code was copied. \\
+USENIX proceedings PDF & USENIX Association & Paper & Cross-checked against the supplied PDF (identical). \\
+\code{cachemon.github.io/}\allowbreak\code{SIEVE-website} & cacheMon & Documentation & Confirms the public description of
+the algorithm (``a hit sets one bit'', ``the hand sifts'', ``survivors stay put''). \\
+S3-FIFO (SOSP '23) & Yang et al. & Paper & Baseline; the small/main/ghost structure of SIEVE-Seg and
+S3-FIFO follows its published design. \\
+ARC (FAST '03) & Megiddo \& Modha & Paper & Baseline; the $T_1/T_2/B_1/B_2$ + $p$ design and its
+replace rule were implemented from the published algorithm. \\
+CLOCK / Second Chance & Corbato; Jiang et al. & Paper & Baseline; the paper treats CLOCK,
+Second Chance and FIFO-Reinsertion as one algorithm. \\
+Belady (IBM Sys.\ J.\ 1966) & Belady & Paper & Discussed as the optimal offline bound only. \\
+libCacheSim & cacheMon & Code & Named as the paper's simulator; not run here (C++ build not needed for
+this study). \\
+\bottomrule
+\end{longtable}
+
+\subsection{Datasets: availability and the resulting limitation}
+
+Table~1 of the paper lists seven datasets: two proprietary CDNs (1\,273 and 219 traces), Tencent Photo
+(2 traces), Wiki CDN (3), Twitter KV (54), Meta KV (5) and Meta CDN (3) --- 1\,559 traces, 247\,017
+million requests, 14\,852 million objects. The public traces are distributed through the paper's
+repository, but their total size is in the hundreds of gigabytes to terabytes, and the environment used
+for this project allows HTTP(S) access to a restricted set of hosts with a per-session disk budget of
+20\,GB. Downloading them is therefore not feasible, and the proprietary CDN traces are not public at
+all.
+
+\textbf{Consequence.} The production-trace experiments of §4 are not reproduced. The paper's
+\emph{synthetic} experiments of §5.3 --- which the authors designed precisely to isolate mechanism ---
+are reproduced closely, and a nine-workload synthetic grid stands in for the production grid. This is
+stated as Tier~2 and Tier~3 respectively in Section~\ref{sec:repro}, and every comparison table marks
+which tier it belongs to.

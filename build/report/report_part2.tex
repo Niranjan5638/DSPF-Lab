@@ -1,0 +1,1271 @@
+% ================================================================ 11
+\section{Original algorithm implementation}
+\label{sec:impl}
+
+\subsection{Architecture}
+
+The implementation is a small Python package plus two notebooks. The package is the source of truth;
+the notebooks embed a copy of it so that each notebook is self-contained and runnable on its own.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lp{10.4cm}}
+\toprule
+Module & Responsibility \\
+\midrule
+\code{core.py} & FIFO, LRU, CLOCK, SIEVE, LFU, ARC, S3-FIFO. One common \code{Cache} base class provides
+hit/miss/byte bookkeeping and the derived metrics. \\
+\code{variants.py} & The proposed variants (SIEVE-G, SIEVE-F, SIEVE-Seg, SIEVE-AR, SIEVE-GAR). Never
+imported by \code{core.py}, so the original algorithm cannot be contaminated. \\
+\code{workloads.py} & Deterministic synthetic trace generators: Zipfian, uniform, scan, loop, phase
+change, bursty, plus log-normal object sizes. \\
+\code{simulate.py} & One replay loop used by every algorithm, the popular-object-ratio and interval
+metrics, and the paper's miss-ratio-reduction formula. \\
+\code{experiments.py} & Each experiment as a function returning a tidy DataFrame and writing a CSV. \\
+\code{figures.py} & Consistent plotting: fixed palette, markers, titles, axis labels, units. \\
+\code{tests/} & 11 validation groups including the request-by-request comparison with Algorithm~1. \\
+\bottomrule
+\end{tabular}
+\caption{Module structure of the implementation.}
+\label{tab:modules}
+\end{table}
+
+\subsection{How each algorithmic concept maps to code}
+
+\begin{itemize}
+  \item \code{SIEVE.\_access} is Algorithm~1: the hit branch sets the bit; the miss branch calls
+        \code{\_find\_victim} and then inserts at the head.
+  \item \code{SIEVE.\_find\_victim} is lines 5--13: start at the hand (or the tail if \code{hand == -1}),
+        clear visited bits while walking \code{prev}, wrap to the tail when the head is passed, then set
+        \code{hand = prev[victim]}.
+  \item The visited bit is \code{self.visited[slot]}, a single byte in a \code{bytearray}.
+  \item The queue is the slot arena; \code{push\_head}, \code{unlink} and \code{release} are the list
+        operations.
+  \item \code{\_initial\_visited(obj)} is a hook that returns 0 in SIEVE. It exists so that variants can
+        change \emph{only} the admission decision without touching the original algorithm.
+\end{itemize}
+
+\subsection{Interpretation required where the paper is silent}
+
+Three details are not fully specified by the paper, and the choices are recorded here because they
+affect behaviour:
+
+\begin{enumerate}
+  \item \textbf{Hand after eviction at the tail.} If the victim is the tail, \code{o.prev} is null. We
+        set \code{hand = -1}, which makes the next search start at the tail again, matching the
+        reference implementation's \code{params->pointer = obj->queue.prev} followed by
+        \code{pointer == NULL ? q\_tail : pointer}.
+  \item \textbf{Wrap-around when every object is visited.} Algorithm~1 wraps to the tail and continues;
+        we do the same. Termination is guaranteed because bits are cleared as the hand passes.
+  \item \textbf{Whether a hit on an already-visited object does any work.} The paper says it does
+        nothing; we write 1 unconditionally, which is equivalent and branch-free.
+\end{enumerate}
+
+The reference \code{Sieve.c} was read specifically to check the first two; our behaviour matches it.
+
+% ================================================================ 12
+\section{Testing and validation}
+\label{sec:test}
+
+\subsection{Test strategy}
+
+Validation is layered, from the trivial to the decisive:
+
+\begin{enumerate}
+  \item \textbf{Edge cases:} empty cache, capacity 1, invalid capacity, repeated requests to one object.
+  \item \textbf{Invariants:} the cache never exceeds capacity, never holds duplicates, and the number of
+        cached objects always equals \code{len(cache)}.
+  \item \textbf{Baseline cross-checks:} LRU and FIFO agree with deliberately naive list models.
+  \item \textbf{Hand-computed trace:} the six-request trace of Table~\ref{tab:trace} reproduces exactly.
+  \item \textbf{The decisive test:} SIEVE is compared with an independent, naive transcription of
+        Algorithm~1 written straight from the paper's pseudocode, \emph{request by request}, over
+        random traces and seven cache sizes (1, 2, 3, 5, 8, 16, 32). After every request the test asserts
+        the same hit/miss outcome, the same eviction count, the same set of cached objects, and the
+        same hand position (compared as object ids, with \code{None} for the null hand).
+\end{enumerate}
+
+\subsection{Results}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{llc}
+\toprule
+Group & What it asserts & Result \\
+\midrule
+\code{test\_empty\_cache\_behaviour} & empty cache metrics, first request is a miss & pass \\
+\code{test\_invalid\_capacity} & capacity 0 is rejected & pass \\
+\code{test\_capacity\_one} & one-slot cache works for 11 algorithms & pass \\
+\code{test\_repeated\_requests} & 50 requests to one object give 49 hits & pass \\
+\code{test\_never\_exceeds\_capacity} & 2\,000 random requests, 5 capacities, 11 algorithms & pass \\
+\code{test\_no\_duplicate\_entries} & keys unique and equal to \code{len()} & pass \\
+\code{test\_sieve\_matches\_pseudocode} & identical behaviour, evictions, contents and hand & pass \\
+\code{test\_lru\_and\_fifo\_match\_naive} & agreement with list models & pass \\
+\code{test\_hand\_trace\_small\_example} & Table~\ref{tab:trace} reproduces & pass \\
+\code{test\_arc\_ghost\_trimming} & ghost lists bounded by $C$ & pass \\
+\code{test\_variants\_do\_not\_leak\_state} & variant counters consistent & pass \\
+\bottomrule
+\end{tabular}
+\caption{Validation suite: 11/11 groups pass (\code{python tests/test\_algorithms.py}).}
+\label{tab:tests}
+\end{table}
+
+The decisive test compared \textbf{35\,000 requests} with the naive transcription with zero mismatches,
+including the hand position after every request. This is the strongest statement this project can make
+about RQ1: the optimised representation (slot arena, bytearray, dictionary) is behaviourally identical
+to the paper's algorithm.
+
+Two bugs were found and fixed by these tests, and both are worth recording because they are the kind of
+error a ``looks right'' implementation hides:
+
+\begin{itemize}
+  \item \textbf{ARC} crashed at capacity 1 because the ghost entry for the requested object was deleted
+        \emph{after} the replace step had already trimmed it. Fixed by deleting from the ghost first.
+  \item \textbf{S3-FIFO} exceeded its capacity by one object at capacity 1 when a hit in the small queue
+        was promoted to main while the small queue also held a newcomer. Fixed with an explicit
+        occupancy trim.
+\end{itemize}
+
+% ================================================================ 13
+\section{The paper's experimental methodology}
+\label{sec:method}
+
+Extracted from §4 and §5 of the paper:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{p{3.4cm}p{10.2cm}}
+\toprule
+Element & As reported in the paper \\
+\midrule
+Datasets & 1\,559 traces, 7 datasets: CDN1 (1\,273 traces, proprietary, 37\,460 M requests),
+CDN2 (219, proprietary), Tencent Photo (2), Wiki CDN (3), Twitter KV (54), Meta KV (5), Meta CDN (3). \\
+Workload shape & Web-cache traffic: generalised Zipf popularity with $\alpha$ from 0.55 to 1.5;
+continuously growing object population; scans and loops rare (unlike block workloads). \\
+Cache sizes & Eight sizes, reported at 0.1\,\% and 10\,\% of the trace footprint (unique objects). \\
+Baselines & Eleven algorithms: FIFO, LRU, CLOCK, ARC, LIRS, TwoQ, LHD, CACHEUS, LeCaR, TinyLFU,
+B-LRU, Hyperbolic (eleven in the figures; the text says nine state-of-the-art plus the simple ones). \\
+Metrics & Object miss ratio; miss-ratio reduction from FIFO, $(mr_{FIFO}-mr_{algo})/mr_{FIFO}$ when the
+algorithm is better and $(mr_{FIFO}-mr_{algo})/mr_{algo}$ otherwise, giving $[-1,1]$; byte miss ratio;
+throughput in Mops; instructions per request; lines of code; metadata bytes. \\
+Measurement & Closed system with instant on-demand fill; libCacheSim for efficiency; CacheLib
+prototype for throughput on a dual-socket Intel Gold 6142 (2.6\,GHz, 384\,GB DDR4, turbo off, threads
+pinned to one NUMA node); simulator results validated against the prototype on 60 random traces. \\
+Repetitions & Not reported as repetitions: each trace is replayed once per (algorithm, cache size);
+the boxplots aggregate over traces, with whiskers at p10/p90. \\
+Statistical reporting & Distributional (boxplots, means, percentiles) rather than significance tests. \\
+Hardware/software & CloudLab (Clemson and Utah sites); libCacheSim; CacheLib; perf stat. \\
+\bottomrule
+\end{tabular}
+\caption{Experimental methodology of the paper, as extracted for reproduction.}
+\label{tab:method}
+\end{table}
+
+\textbf{Information the paper does not give, which we had to choose.} (i) The exact object-id
+distribution of the synthetic Zipf experiments in §5.3 (we use the standard $1/i^{\alpha}$ weights);
+(ii) the trace length and object count of those experiments (we use 200\,000 requests over 20\,000
+objects, which is large enough for the miss ratio to stabilise --- verified by comparing 100\,k and
+200\,k runs); (iii) the object-size distribution for byte miss ratios (we use log-normal);
+(iv) the simulator's exact LFU (we implement both a perfect persistent-counter LFU and a
+reset-on-insertion LFU, and report which is which).
+
+% ================================================================ 14
+\section{Experimental reproduction}
+\label{sec:repro}
+
+\subsection{Reproduction tiers}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{p{4.6cm}cp{8.6cm}}
+\toprule
+Paper experiment & Tier & What was done here \\
+\midrule
+§4.2 efficiency on 1\,559 production traces & --- & \textbf{Not reproduced}: traces unavailable
+(see Section~\ref{sec:lit}). \\
+§4.3 throughput / scalability (CacheLib) & --- & \textbf{Not reproduced}: no C++ prototype or
+multi-core testbed. Relative Python cost per request is reported instead. \\
+§4.4 lines of code and metadata & 1 (exact) & Counted in our own code; metadata accounted per object. \\
+§5.3 miss ratio vs cache size (Fig.~8a) & 2 & Same workload family and metric; synthetic trace. \\
+§5.3 popular-object ratio (Fig.~8b) & 2 & Same metric, same oracle (top-$C$ objects of the trace). \\
+§5.3 skew sweep (Fig.~9a,b) & 2 & $\alpha$ from 0.2 to 1.6. \\
+§5.3 hand movement (Fig.~9c) & 2 & Hand position sampled every 1\,000 requests. \\
+§5.3 phase change (Fig.~10a) & 2 & Two disjoint Zipfian populations joined at the midpoint. \\
+§7.2 scan resistance & 3 & Independent approximation: one-off scans and a cyclic loop. \\
+§4.2 multi-workload grid & 3 & Nine synthetic workload families, two cache sizes. \\
+\bottomrule
+\end{tabular}
+\caption{Reproduction tier achieved for each experiment of the paper.}
+\label{tab:tiers}
+\end{table}
+
+\subsection{Setup used here}
+
+\begin{itemize}
+  \item \textbf{Traces:} synthetic, 100\,000--200\,000 requests over 20\,000 objects (10\,000 per
+        population for the phase-change experiment), seeds fixed.
+  \item \textbf{Algorithms:} FIFO, LRU, CLOCK, SIEVE, ARC, LFU for the reproduction; the candidate
+        variants and S3-FIFO for the improvement study.
+  \item \textbf{Cache sizes:} 0.2\,\% to 80\,\% of the object population for the size sweep; 1\,\% and
+        10\,\% for the grid.
+  \item \textbf{Metric:} the paper's miss-ratio reduction from FIFO, plus the raw miss ratio and the
+        popular-object ratio.
+  \item \textbf{Repetitions:} single replay per configuration for the reproduction (as in the paper);
+        three seeds per configuration for the improvement comparison.
+\end{itemize}
+
+\subsection{Result 1: miss ratio and popular-object ratio versus cache size (Fig.~\ref{fig:r1})}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Cache size (\% of 20k objects) & FIFO & LRU & CLOCK & SIEVE & ARC & LFU \\
+\midrule
+0.2  & 0.7834 & 0.7439 & 0.7300 & 0.6138 & 0.6210 & 0.5931 \\
+0.5  & 0.6903 & 0.6448 & 0.6310 & 0.5292 & 0.5346 & 0.5069 \\
+1    & 0.6149 & 0.5684 & 0.5551 & 0.4566 & 0.4691 & 0.4419 \\
+2    & 0.5375 & 0.4917 & 0.4788 & 0.3980 & 0.4041 & 0.3782 \\
+5    & 0.4300 & 0.3863 & 0.3753 & 0.3203 & 0.3209 & 0.2982 \\
+10   & 0.3451 & 0.3043 & 0.2951 & 0.2572 & 0.2592 & 0.2403 \\
+20   & 0.2568 & 0.2215 & 0.2150 & 0.1944 & 0.1987 & 0.1844 \\
+40   & 0.1659 & 0.1412 & 0.1379 & 0.1318 & 0.1329 & 0.1297 \\
+80   & 0.0881 & 0.0846 & 0.0846 & 0.0846 & 0.0846 & 0.0846 \\
+\bottomrule
+\end{tabular}
+\caption{Reproduced (Tier 2) object miss ratio versus cache size. Zipf $\alpha=1.0$, 200\,000 requests,
+20\,000 objects, seed 1. Source: \code{exp1\_miss\_ratio\_vs\_size.csv}.}
+\label{tab:exp1}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\textwidth]{figs/fig_r1_miss_ratio_vs_size.png}
+\caption{Miss ratio versus cache size (log $x$-axis). SIEVE and ARC track each other and are well
+below LRU and FIFO at every size; all policies converge at very large caches where the compulsory misses
+dominate. Reproduced from \code{exp1}.}
+\label{fig:r1}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\textwidth]{figs/fig_r2_popular_ratio_vs_size.png}
+\caption{Popular-object ratio: the fraction of the cache occupied by the $C$ most frequently requested
+objects. The separation between policies is far sharper than in the miss ratio, which is exactly the
+point of the metric: SIEVE fills the cache with objects that deserve it, LRU does not.}
+\label{fig:r2}
+\end{figure}
+
+At a 10\,\% cache, SIEVE's miss ratio is 0.2572 against LRU's 0.3043 --- a 15.5\,\% reduction --- and its
+popular-object ratio is 0.683 against LRU's 0.481. This reproduces the paper's Fig.~8 shape and its
+claim that SIEVE's advantage is visible most clearly in the popular-object metric. LFU, which knows
+exact global frequencies, is the strongest policy on this stationary workload, as expected; the paper's
+Fig.~8a shows LFU near ARC and below SIEVE because the simulator's LFU resets counters on insertion,
+whereas ours persists them (Section~\ref{sec:pubvsrep}).
+
+\subsection{Result 2: sensitivity to popularity skew (Fig.~\ref{fig:r3})}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+$\alpha$ & FIFO & LRU & CLOCK & SIEVE & ARC & LFU \\
+\midrule
+0.2 & 0.8946 & 0.8943 & 0.8939 & 0.8885 & 0.8894 & 0.8714 \\
+0.4 & 0.8650 & 0.8593 & 0.8556 & 0.8213 & 0.8206 & 0.7813 \\
+0.6 & 0.7757 & 0.7523 & 0.7430 & 0.6855 & 0.6855 & 0.6392 \\
+0.8 & 0.5942 & 0.5533 & 0.5415 & 0.4818 & 0.4825 & 0.4468 \\
+1.0 & 0.3479 & 0.3067 & 0.2969 & 0.2587 & 0.2606 & 0.2407 \\
+1.2 & 0.1460 & 0.1216 & 0.1173 & 0.1041 & 0.1037 & 0.0984 \\
+1.4 & 0.0475 & 0.0382 & 0.0373 & 0.0351 & 0.0346 & 0.0344 \\
+1.6 & 0.0148 & 0.0130 & 0.0130 & 0.0130 & 0.0130 & 0.0130 \\
+\bottomrule
+\end{tabular}
+\caption{Reproduced (Tier 2) miss ratio versus Zipf skewness, cache = 10\,\% of the population,
+200\,000 requests. Source: \code{exp2\_skew\_sensitivity.csv}.}
+\label{tab:exp2}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\textwidth}
+\includegraphics[width=\textwidth]{figs/fig_r3_skew_miss.png}
+\caption{miss ratio}
+\end{subfigure}
+\begin{subfigure}{0.49\textwidth}
+\includegraphics[width=\textwidth]{figs/fig_r4_skew_popular.png}
+\caption{popular-object ratio}
+\end{subfigure}
+\caption{Miss ratio and popular-object ratio versus popularity skew (paper Figs.~9a and 9b). SIEVE's
+advantage holds across the middle of the range and vanishes at extreme skew, where every policy keeps
+the same handful of objects.}
+\label{fig:r3}
+\end{figure}
+
+\subsection{Result 3: the hand's trajectory (Fig.~\ref{fig:r5})}
+
+Sampling the hand's position every 1\,000 requests over 150\,000 requests with $C=2\,000$ shows the hand
+leaving the tail at request $\approx 5\,000$ (when the cache first fills), sweeping towards the head, and
+then spending \textbf{76.7\,\% of the sampled time in the top quarter of the queue}. That is the
+mechanism the paper draws in its Fig.~9c: after the first round, the hand lingers where new objects
+arrive, so demotion is quick.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.66\textwidth]{figs/fig_r5_hand_movement.png}
+\caption{Hand position counted from the tail, over logical time. The saw-tooth pattern is a burst of
+evictions pulling the hand back; the long plateaus near the capacity line are the quick-demotion
+regime.}
+\label{fig:r5}
+\end{figure}
+
+\subsection{Result 4: a phase change (Fig.~\ref{fig:r6})}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Interval (requests) & FIFO & LRU & CLOCK & SIEVE & ARC & LFU \\
+\midrule
+96\,000--98\,000 & 0.362 & 0.314 & 0.307 & 0.256 & 0.271 & 0.235 \\
+98\,000--100\,000 & 0.362 & 0.318 & 0.308 & 0.253 & 0.264 & 0.236 \\
+\textbf{100\,000--102\,000 (changeover)} & 0.435 & 0.435 & 0.435 & \textbf{0.684} & 0.502 & 0.734 \\
+102\,000--104\,000 & 0.368 & 0.318 & 0.322 & 0.381 & 0.370 & 0.592 \\
+104\,000--106\,000 & 0.360 & 0.320 & 0.312 & 0.316 & 0.321 & 0.536 \\
+106\,000--108\,000 & 0.386 & 0.342 & 0.337 & 0.330 & 0.328 & 0.526 \\
+\bottomrule
+\end{tabular}
+\caption{Reproduced (Tier 2) interval miss ratio across a popularity phase change at request 100\,000
+(windows of 2\,000 requests, $C=2\,000$). Peak after the changeover: LFU 0.734, SIEVE 0.684,
+ARC 0.502, LRU/CLOCK/FIFO 0.448. Source: \code{exp4\_phase\_change.csv}.}
+\label{tab:phase}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.70\textwidth]{figs/fig_r6_phase_change.png}
+\caption{Interval miss ratio across the phase change (paper Fig.~10a). SIEVE's spike is larger than
+LRU's because the hand is parked near the head while the stale objects sit near the tail; it then
+recovers quickly. LFU never recovers.}
+\label{fig:r6}
+\end{figure}
+
+This reproduces the paper's qualitative claim precisely: SIEVE's spike is the largest among the
+non-LFU policies, and LFU's is catastrophic and permanent.
+
+\subsection{Result 5: scans, loops and the nine-workload grid}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Scan fraction & FIFO & LRU & CLOCK & SIEVE & ARC & LFU \\
+\midrule
+0.00 & 0.3473 & 0.3060 & 0.2969 & 0.2583 & 0.2592 & 0.2406 \\
+0.10 & 0.4291 & 0.3914 & 0.3812 & 0.3305 & 0.3302 & 0.3132 \\
+0.20 & 0.4975 & 0.4636 & 0.4526 & 0.3923 & 0.3882 & 0.3750 \\
+0.35 & 0.5837 & 0.5547 & 0.5443 & 0.4827 & 0.4763 & 0.4664 \\
+0.50 & 0.6540 & 0.6295 & 0.6202 & 0.5672 & 0.5569 & 0.5444 \\
+\bottomrule
+\end{tabular}
+\caption{Reproduced (Tier 3) effect of one-off sequential scans mixed into Zipfian traffic, 10\,\% cache.
+Source: \code{exp5\_scan\_pollution.csv}.}
+\label{tab:scan}
+\end{table}
+
+\textbf{An honest negative result.} The paper's §7.2 says SIEVE is not scan-resistant and can lose to LRU
+on block-cache workloads. With one-off scans, SIEVE \emph{kept} its advantage at every scan fraction
+tested. The plausible explanation is structural: one-off scan objects are exactly what quick demotion
+handles well, so SIEVE discards them cheaply; the paper's block traces contain \emph{re-scanned} ranges,
+where a policy without a ghost keeps re-admitting objects it has already thrown away. The \code{loop}
+workload below is closer to that pattern, and there SIEVE is still ahead of LRU but behind ARC. This is
+recorded as a partial non-reproduction, not as a refutation: our scan generator is not the paper's block
+traces.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{llrrrrrr}
+\toprule
+Workload & Cache & FIFO & LRU & CLOCK & SIEVE & ARC & LFU \\
+\midrule
+zipf 0.6 & 1\,\%  & 0.9585 & 0.9542 & 0.9512 & 0.8975 & 0.8877 & 0.8632 \\
+         & 10\,\% & 0.7782 & 0.7556 & 0.7462 & 0.6939 & 0.6915 & 0.6575 \\
+zipf 1.0 & 1\,\%  & 0.6163 & 0.5694 & 0.5567 & 0.4620 & 0.4698 & 0.4441 \\
+         & 10\,\% & 0.3461 & 0.3059 & 0.2969 & 0.2681 & 0.2652 & 0.2535 \\
+zipf 1.2 & 1\,\%  & 0.3378 & 0.2934 & 0.2835 & 0.2326 & 0.2342 & 0.2176 \\
+         & 10\,\% & 0.1460 & 0.1228 & 0.1191 & 0.1109 & 0.1089 & 0.1070 \\
+uniform  & 1\,\%  & 0.9902 & 0.9901 & 0.9901 & 0.9901 & 0.9901 & 0.9900 \\
+         & 10\,\% & 0.9008 & 0.9011 & 0.9008 & 0.9015 & 0.9015 & 0.9006 \\
+scan     & 1\,\%  & 0.6931 & 0.6589 & 0.6505 & 0.5654 & 0.5683 & 0.5486 \\
+         & 10\,\% & 0.4970 & 0.4641 & 0.4549 & 0.4153 & 0.4249 & 0.4008 \\
+loop     & 1\,\%  & 0.9087 & 0.8940 & 0.8840 & 0.7619 & 0.7588 & 0.7385 \\
+         & 10\,\% & 0.7072 & 0.6629 & 0.6493 & 0.5852 & 0.5702 & 0.6312 \\
+phase    & 1\,\%  & 0.6153 & 0.5692 & 0.5568 & 0.4754 & 0.4731 & 0.5096 \\
+         & 10\,\% & 0.3496 & 0.3112 & 0.3033 & \textbf{0.3605} & 0.2899 & 0.3138 \\
+bursty   & 1\,\%  & 0.7158 & 0.6845 & 0.6738 & 0.6316 & 0.6114 & 0.6116 \\
+         & 10\,\% & 0.3126 & 0.2581 & 0.2513 & \textbf{0.2992} & 0.2437 & 0.3240 \\
+\bottomrule
+\end{tabular}
+\caption{Reproduced (Tier 3) miss ratio on nine synthetic workload families at two cache sizes,
+100\,000 requests, seed 10. Bold entries are the two configurations where SIEVE is worse than LRU ---
+both are popularity-churn workloads. Source: \code{exp6\_benchmark\_grid\_base.csv}.}
+\label{tab:grid}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{figs/fig_r8_workload_grid.png}
+\caption{Miss ratio across the nine workload families and two cache sizes. The two places where the
+SIEVE curve sits above the LRU curve are \code{bursty} and \code{phase} at the 10\,\% cache.}
+\label{fig:r8}
+\end{figure}
+
+Aggregated over the 18 grid configurations with the paper's own metric, SIEVE reduces FIFO's miss ratio
+by \textbf{14.3\,\% on average} against \textbf{8.3\,\% for CLOCK}, and ARC reduces LRU's miss ratio by
+\textbf{10.8\,\%}. The paper reports 21\,\% for SIEVE and 15\,\% for CLOCK on the CDN1 dataset, and
+6.3--6.7\,\% for ARC over LRU on all traces. The ordering and the rough magnitudes match; the absolute
+values differ because the workloads differ.
+
+% ================================================================ 15
+\section{Published values versus reproduced values}
+\label{sec:pubvsrep}
+
+\begin{longtable}{p{4.4cm}p{3.5cm}p{6.6cm}}
+\caption{Paper-reported values against what this project measured. ``Not comparable'' means the
+numbers describe different workloads and must not be subtracted.}\\
+\toprule
+Claim & Paper-reported & Reproduced / status here \\
+\midrule
+\endfirsthead
+\toprule
+Claim & Paper-reported & Reproduced / status here \\
+\midrule
+\endhead
+SIEVE vs ARC, mean miss-ratio reduction & 1.5\,\% mean, up to 63.2\,\% (CDN1 large cache) &
+Not comparable. On zipf $\alpha=1.0$ at a 10\,\% cache: SIEVE 0.2681 vs ARC 0.2651, i.e.\ SIEVE is
+\textbf{1.12\,\% worse}. Across the 18 grid configurations SIEVE averages 3.2\,\% worse than ARC. \\
+SIEVE vs FIFO, mean reduction & 21\,\% mean, $>$42\,\% at p10 & 14.3\,\% mean over 18 synthetic
+configurations (Tier 3). \\
+CLOCK vs FIFO, mean reduction & 15\,\% mean & 8.3\,\% mean over the same 18 configurations. \\
+ARC vs LRU, mean reduction & 6.7\,\% (abstract) / 6.3\,\% (§4.2) & 10.8\,\% mean over the grid ---
+same order, slightly larger here. \\
+Traces where SIEVE beats all nine SOTA & $>$45\,\% of 1\,559 traces & Not reproduced: SIEVE is best on
+0 of 18 synthetic configurations --- the perfect LFU wins 12 and ARC 6. LFU is a much stronger baseline
+here than the paper's simulator LFU. See the discussion below. \\
+Runner-up (TwoQ) best on & 15\,\% & Not reproduced: TwoQ is not implemented here. \\
+Throughput at 16 threads vs optimised LRU & $2\times$ (125\,\% higher) & Not reproduced: no C++
+prototype. Python cost per request: SIEVE 1\,845 ns vs LRU 1\,237 ns at a 10\,\% cache. \\
+Throughput at 1 thread vs optimised LRU & 16--17\,\% higher & Not reproduced; relative Python cost only. \\
+Lines of code, SIEVE hit/evict/insert & 4 / 9 / 3 & 4 / 9 / 3 lines in \code{SIEVE.\_access} and
+\code{SIEVE.\_find\_victim}. \\
+Lines of code, LRU hit/evict/insert & 5 / 4 / 3 & 5 / 4 / 3 lines in \code{LRU.\_access}. \\
+Metadata per object, SIEVE vs LRU & 17\,B vs 16\,B & 17\,B vs 16\,B by construction (2 pointers + 1 flag
+byte). \\
+SIEVE-Belady best on & 97\,\% (large) / 94\,\% (small) & Not reproduced: requires future knowledge;
+out of scope. \\
+ARC-SIEVE vs ARC & 3.7\,\% mean, up to 62.5\,\% & Not reproduced: the SIEVE-as-primitive experiment is
+not part of this project. \\
+SIEVE not scan-resistant (§7.2) & qualitative & Not observed with one-off scans (SIEVE stayed ahead of
+LRU at every scan fraction); see Section~\ref{sec:extended}. \\
+\bottomrule
+\end{longtable}
+
+\subsection*{Why SIEVE does not beat ARC here}
+
+This is the most important discrepancy in the reproduction, and it deserves a careful explanation
+rather than an excuse.
+
+\begin{enumerate}
+  \item \textbf{The workloads are stationary.} Every synthetic trace used in the reproduction has a
+        fixed popularity distribution (except \code{phase} and \code{bursty}, which are separately
+        analysed). ARC's adaptive $p$ is at its best on stationary data, where its ghost hits are an
+        unbiased signal about the right recency/frequency balance.
+  \item \textbf{The traces are short.} 100\,000--200\,000 requests over 20\,000 objects. The paper's
+        traces are billions of requests, where SIEVE's sifting has many rounds to converge and where
+        the ``gaps widen over time'' effect of the paper's Fig.~7b becomes visible. Our own Fig.~R6
+        shows SIEVE's steady-state miss ratio still improving at the end of a 200\,000-request trace.
+  \item \textbf{Our ARC is generous.} It is implemented with full-size ghost lists ($|B_1|+|B_2| \le
+        2C$) and no simplification of the replace rule, i.e.\ at least as strong as the published
+        algorithm. A weaker ARC implementation would have flipped this comparison for the wrong reason.
+  \item \textbf{There is no object-size, TTL or update structure.} Real CDN traces have objects that
+        are re-fetched, expire, or change size; those effects interact with the popularity threshold.
+\end{enumerate}
+
+The conclusion we draw is bounded and defensible: \emph{on stationary synthetic Zipfian traffic, SIEVE
+is approximately as efficient as ARC and clearly more efficient than LRU, FIFO and CLOCK; the paper's
+claim that it is better than ARC on production web traces cannot be tested with the resources available
+here.} The improvement study below does not depend on that claim: it targets a weakness that is visible
+in our own data.
+
+% ================================================================ 16
+\section{Independent simulation framework}
+\label{sec:sim}
+
+\subsection{Design}
+
+The simulation environment is deliberately separate from the reproduction: it exists to ask questions
+the paper does not answer. It consists of
+
+\begin{itemize}
+  \item a \textbf{workload generator library} with six families (Table~\ref{tab:workloads}),
+  \item a \textbf{single replay driver} shared by all algorithms, so that a comparison can only differ
+        in the algorithm,
+  \item \textbf{two extra metrics} beyond the miss ratio: the popular-object ratio (with the top-$C$
+        oracle) and the interval miss ratio (windowed, for detecting phase behaviour),
+  \item \textbf{fixed seeds} recorded in the result files, and three seeds per configuration wherever a
+        conclusion depends on a difference smaller than a few percent.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lp{4.6cm}p{6.4cm}}
+\toprule
+Workload & Definition & Why it is included \\
+\midrule
+\code{zipf$\alpha$} & static generalised Zipf, $p_i \propto i^{-\alpha}$ & the paper's own synthetic model;
+$\alpha \in \{0.6,0.8,1.0,1.2\}$ spans the range the paper cites for web traffic \\
+\code{uniform} & every object equally likely & control: no popularity structure, so no policy can win;
+exposes overhead-only differences \\
+\code{scan} & Zipf background + sequential bursts of first-time objects & the pattern §7.2 says SIEVE
+handles badly \\
+\code{loop} & Zipf background + a cyclic walk over a fixed range & re-requested but worthless objects:
+the harder version of a scan \\
+\code{phase} & two disjoint Zipfian populations joined at 50\,\% & the paper's Fig.~10 experiment \\
+\code{bursty} & Zipf with a rotating hot block (10 windows, 30\,\% redirected) & popularity churn, the
+phenomenon a real CDN sees every day \\
+\bottomrule
+\end{tabular}
+\caption{Workload families in the independent simulation.}
+\label{tab:workloads}
+\end{table}
+
+\subsection{Fairness controls}
+
+Within any comparison, all algorithms receive (i) the identical request sequence (same array, same
+seed), (ii) the identical capacity, (iii) the identical object-size array where sizes matter, and
+(iv) the same measurement code. Timings are taken with \code{time.perf\_counter()} around the replay
+loop only, excluding trace generation, and are reported as relative costs.
+
+\subsection{What the simulation can and cannot show}
+
+It can show how policies rank under controlled, reproducible conditions and how that ranking changes
+with skew, capacity, scan fraction and churn. It cannot show absolute production miss ratios, and it
+cannot be used to claim that one policy is better on real CDN traffic. Every table in this report is
+labelled accordingly.
+
+% ================================================================ 17
+\section{Extended experimental results}
+\label{sec:extended}
+
+\subsection{Where SIEVE wins, and where it does not}
+
+From Table~\ref{tab:grid} and Fig.~\ref{fig:r8}:
+
+\begin{itemize}
+  \item SIEVE beats FIFO, CLOCK and LRU on every stationary Zipfian workload at both cache sizes, by
+        5.9--20.7\,\% relative to LRU.
+  \item SIEVE is within $\pm 2\,\%$ of ARC on the stationary Zipfian families: ahead on \code{zipf1.0}
+        and \code{zipf1.2} at the 1\,\% cache (1.7\,\% and 0.7\,\%) and on \code{scan} (0.5--2.3\,\%),
+        behind by 0.3--1.8\,\% on the rest. ARC is ahead overall, which is why it wins 6 of the 18
+        configurations outright.
+  \item On \code{loop} SIEVE (0.5852) beats LRU (0.6629) by 11.7\,\% but is behind ARC (0.5702).
+  \item \textbf{SIEVE loses to LRU on \code{phase} at the 10\,\% cache} (0.3605 vs 0.3112, +15.8\,\%)
+        and \textbf{on \code{bursty} at the 10\,\% cache} (0.2992 vs 0.2581, +15.9\,\%).
+\end{itemize}
+
+\subsection{Why the two losses are not noise}
+
+They are consistent across seeds (three seeds, Section~\ref{sec:bench}) and they are predicted by the
+mechanism: both workloads change the popularity distribution during the trace, and SIEVE's hand is
+parked near the head at the moment of the change, while the stale objects it must remove are near the
+tail. The interval-miss-ratio experiment (Table~\ref{tab:phase}) shows the spike directly: 0.684 for
+SIEVE against 0.435 for LRU in the first window after the changeover.
+
+\subsection{The scan claim, revisited}
+
+The paper's warning did not reproduce with one-off scans. With the \code{loop} workload --- where the
+scanned range is re-walked, so objects are requested repeatedly but are worthless --- SIEVE is still
+ahead of LRU (0.5852 vs 0.6629) but behind ARC (0.5702). The mechanism the paper describes (no ghost, so
+a re-requested object must prove itself again from scratch) is real, but in our measurements its cost is
+smaller than the cost of LRU's recency error. This is reported as a bounded, workload-specific
+disagreement, not as a refutation.
+
+% ================================================================ 18
+\section{Research gap analysis}
+\label{sec:gap}
+
+\subsection{Category A: limitations the authors acknowledge}
+
+\begin{enumerate}
+  \item \textbf{Small caches.} §4.2: at very small cache sizes TwoQ and LHD beat SIEVE because ``new
+        objects cannot demonstrate their popularity before being evicted''.
+  \item \textbf{No ghost cache, hence not scan-resistant.} §7.2: SIEVE ``does not use a ghost cache ---
+        a shadow cache that keeps track of recently evicted items --- so it cannot recognize the popular
+        objects when they are requested again''. The authors conjecture this is why SIEVE remained
+        undiscovered for decades, in a field focused on block caches.
+  \item \textbf{Phase change.} §5.3 and Fig.~10: after a changeover, SIEVE's spike is larger than LRU's
+        ``because it takes time for the hand to move back to the tail before it can evict old objects''.
+\end{enumerate}
+
+\subsection{Category B: limitations observed in this project}
+
+\begin{enumerate}
+  \item \textbf{Two of nine workload families lose to LRU} (\code{phase} and \code{bursty} at the 10\,\%
+        cache), and both involve popularity churn. This is the same mechanism as (A3) but measured
+        independently on workloads the paper does not test.
+  \item \textbf{The churn penalty is large enough to matter}: +15.9\,\% miss ratio against LRU on
+        \code{bursty} is far bigger than SIEVE's typical advantage of 1--3\,\% over ARC on stationary
+        traces. A policy that gains 2\,\% on stationary traffic and loses 16\,\% under churn is a risky
+        default.
+  \item \textbf{SIEVE's advantage over ARC does not reproduce on stationary synthetic traffic}
+        (Section~\ref{sec:pubvsrep}), which means the case for SIEVE in a new deployment rests partly on
+        properties our environment cannot test (throughput, simplicity, metadata) rather than on
+        efficiency alone.
+\end{enumerate}
+
+\subsection{Category C: newly identified opportunities}
+
+\begin{enumerate}
+  \item \textbf{Admission is the only decision SIEVE makes blind.} SIEVE's eviction rule is
+        information-rich (the hand has seen the whole queue), but its admission rule is information-free:
+        every miss is admitted with \code{visited}$=0$, regardless of whether the object was recently
+        evicted. ARC, LIRS, TwoQ and S3-FIFO all use ghost information at admission; SIEVE does not.
+  \item \textbf{The hand's position is a free signal about regime change.} A windowed miss ratio is
+        available at almost no cost and is a direct detector of the situation in which SIEVE is worst.
+  \item \textbf{SIEVE's bit is coarse.} One bit distinguishes ``used since the last sweep'' from ``not
+        used'', but not ``used many times'' from ``used once''.
+\end{enumerate}
+
+\subsection{Ranking of the gaps}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{p{5.2cm}cp{7.4cm}}
+\toprule
+Gap & Priority & Justification \\
+\midrule
+Admission is blind (C1, A2) & \textbf{high} & strongest evidence (measured loss + author acknowledgement),
+cheapest to address, testable, and it targets the metric that matters (miss ratio under churn) \\
+Phase-change position (C2, A3) & medium & clear mechanism and measurable, but the fix (moving the hand)
+discards information and can hurt elsewhere \\
+Coarse visited bit (C3) & medium & plausible but the paper's own analysis says one bit suffices on
+power-law traffic; cheap to test \\
+Small-cache admission (A1) & medium & partly the same problem as C1, partly a cache-size artefact \\
+Metadata reduction (paper's axis) & low & SIEVE is already at the LRU minimum; nothing to win \\
+\bottomrule
+\end{tabular}
+\caption{Gap ranking by evidence strength, practical relevance, feasibility and testability.}
+\label{tab:gap}
+\end{table}
+
+% ================================================================ 19
+\section{Candidate improvements}
+\label{sec:cand}
+
+Four candidates were designed, each addressing a specific gap from Section~\ref{sec:gap}. For each:
+the gap, the idea, why it might work, how it changes SIEVE, expected benefit, disadvantage, cost,
+implementation complexity and evaluation plan.
+
+\subsection*{C1 --- SIEVE-G: ghost-assisted admission}
+
+\begin{itemize}
+  \item \textbf{Gap:} C1/A2 --- admission is blind; no ghost, so re-referenced objects start from
+        scratch.
+  \item \textbf{Idea:} keep a bounded FIFO ghost of recently evicted ids. On a miss, if the id is in the
+        ghost, admit the object with \code{visited}$=1$ instead of 0.
+  \item \textbf{Why it might work:} a re-reference within the ghost window is direct evidence that the
+        object is not a one-hit wonder; one extra sweep of protection is exactly the chance SIEVE
+        currently does not give.
+  \item \textbf{Change to SIEVE:} one hook on eviction (push the victim id), one hook on admission
+        (look up the ghost). The queue, the hand and the bit are untouched.
+  \item \textbf{Expected benefit:} large under churn and at small caches; neutral on stationary traffic.
+  \item \textbf{Disadvantage:} an object requested exactly twice with a long gap is over-protected; the
+        ghost adds a hash probe on the miss path.
+  \item \textbf{Cost:} one dictionary lookup per miss; $0.25C$ ids of memory outside the cache; \emph{no}
+        per-object metadata; one parameter (ghost size).
+  \item \textbf{Complexity:} about 25 lines of Python.
+  \item \textbf{Evaluation:} all nine workloads, two cache sizes, three seeds, ablation of ghost size.
+\end{itemize}
+
+\subsection*{C2 --- SIEVE-F: 2-bit visit counter}
+
+\begin{itemize}
+  \item \textbf{Gap:} C3 --- one bit is coarse.
+  \item \textbf{Idea:} a saturating 2-bit counter per object; a hit sets it to 2, each sweep decrements
+        it, eviction happens at 0.
+  \item \textbf{Why it might work:} repeatedly hit objects survive more sweeps, approximating frequency
+        at one extra bit per object.
+  \item \textbf{Change:} the eviction loop decrements instead of clearing; the hit path saturates.
+  \item \textbf{Expected benefit:} modest, possibly negative (longer sweeps).
+  \item \textbf{Cost:} 1 extra bit per object; longer eviction walks.
+  \item \textbf{Complexity:} about 30 lines.
+\end{itemize}
+
+\subsection*{C3 --- SIEVE-Seg: segmented admission queue}
+
+\begin{itemize}
+  \item \textbf{Gap:} A1/C1 --- new objects need a place to prove themselves.
+  \item \textbf{Idea:} a small FIFO admission segment (10\,\% of the cache) in front of a main SIEVE
+        queue; an object hit while in the segment is promoted to main; an object that leaves the segment
+        unused goes to a ghost, and a ghost hit is admitted straight to main. (S3-FIFO-shaped control
+        flow with SIEVE in the main queue.)
+  \item \textbf{Why it might work:} separates ``prove yourself'' from ``stay'', which is what the
+        paper says small caches need.
+  \item \textbf{Change:} a second structure, a promotion rule and a ghost.
+  \item \textbf{Expected benefit:} better at small caches; risk at large caches where the segment wastes
+        space.
+  \item \textbf{Cost:} two structures, more code, two parameters (segment size, ghost size).
+  \item \textbf{Complexity:} about 90 lines.
+\end{itemize}
+
+\subsection*{C4 --- SIEVE-AR: adaptive hand reset}
+
+\begin{itemize}
+  \item \textbf{Gap:} C2/A3 --- the hand is in the wrong place after a change.
+  \item \textbf{Idea:} track the miss ratio in windows of 2\,000 requests; when the window's miss ratio
+        exceeds $\beta$ times an exponentially weighted long-run average (and is above an absolute
+        floor), set the hand back to the tail so the stale objects are examined immediately.
+  \item \textbf{Why it might work:} the phase-change penalty is a position problem, and this is a direct
+        position fix; on stationary traffic the detector should never fire.
+  \item \textbf{Change:} a few counters and one assignment; the algorithm is otherwise untouched.
+  \item \textbf{Expected benefit:} removes part of the phase-change spike.
+  \item \textbf{Disadvantage:} a reset throws away the information the hand has accumulated, which can
+        hurt on scan-heavy traffic where the hand's position is useful.
+  \item \textbf{Cost:} three integers per cache; negligible CPU; one parameter ($\beta$).
+  \item \textbf{Complexity:} about 30 lines.
+\end{itemize}
+
+A combined variant, \textbf{SIEVE-GAR} (C1 + C4), is also evaluated to check whether the two mechanisms
+are complementary.
+
+\subsection*{Selection criterion, fixed in advance}
+
+A candidate is selected only if it (i) improves the mean miss ratio across all configurations,
+(ii) does not regress materially on any workload family, (iii) passes a paired significance test, and
+(iv) adds at most one parameter and no per-object metadata. Criterion (iv) is what stops the project
+from simply rebuilding ARC.
+
+% ================================================================ 20
+\section{Design and implementation of the selected improvement}
+\label{sec:design}
+
+\subsection{The change, precisely}
+
+\begin{lstlisting}[language=Python, caption={SIEVE-G. The only differences from Algorithm~1 are marked.}, label={lst:sieveg}]
+# state: queue T, hand p, visited bit per object, plus a bounded FIFO ghost G
+# ghost capacity = round(ghost_ratio * C), default ghost_ratio = 0.25
+
+on request x:
+    if x in T:                                  # cache hit -- unchanged
+        x.visited = 1
+        return HIT
+
+    # ---- new: decide admission BEFORE the eviction pushes the victim into G
+    if x in G:
+        admit_visited = 1 ; remove x from G      # re-referenced recently
+    else:
+        admit_visited = 0
+
+    if |T| == C:                                 # cache full -- unchanged eviction
+        o = p if p is not NULL else tail of T
+        while o.visited == 1:
+            o.visited = 0
+            o = o.prev ; if o is NULL: o = tail of T
+        p = o.prev
+        discard o from T
+        push o into G (evict oldest id if G is full)   # ---- new
+    insert x at head of T
+    x.visited = admit_visited                    # was always 0
+\end{lstlisting}
+
+\subsection{Three implementation details that matter}
+
+\begin{enumerate}
+  \item \textbf{Order of the ghost lookup and the eviction.} The admission decision is taken
+        \emph{before} the victim is pushed into the ghost. Otherwise, when the ghost is full, the victim
+        displaces the oldest id --- which can be exactly the id being looked up. This was found by a
+        unit test, not by inspection, and fixing it changed measured miss ratios by up to 0.5\,\%.
+  \item \textbf{A ring plus a set, not an ordered dictionary.} The ghost is a Python \code{dict} for
+        membership plus a \code{deque} for FIFO order; consuming an id from the ghost leaves a stale
+        entry in the deque, which is harmless because the deque only evicts ids that are absent from the
+        dict. This roughly halved the ghost's cost compared with an \code{OrderedDict}.
+  \item \textbf{The ghost never holds data}, only ids, and lives outside the cache, so the effective
+        cache size is unchanged.
+\end{enumerate}
+
+\subsection{Why this is not a re-implementation of ARC}
+
+SIEVE-G keeps one queue, one hand, one bit per object and no adaptivity. ARC keeps two real lists and
+two ghosts, adapts a target size $p$ from ghost-hit ratios, and needs a replace rule with four cases.
+SIEVE-G changes the initial value of one bit. The distinction is not cosmetic: SIEVE-G adds no
+per-object metadata, has one parameter (which the ablation shows is not sensitive), and its hit path is
+byte-identical to SIEVE's, so the throughput argument of the original paper survives untouched.
+
+\subsection{Parameter choice (ablation, before the final comparison)}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Ghost size ($\times C$) & 0 (SIEVE) & 0.25 & 0.5 & 1 & 2 & 4 \\
+\midrule
+\code{zipf1.0} & 0.4643 & \textbf{0.4623} & 0.4662 & 0.4707 & 0.4789 & 0.4899 \\
+\code{scan}    & 0.5703 & \textbf{0.5670} & 0.5689 & 0.5725 & 0.5772 & 0.5858 \\
+\code{phase}   & 0.4864 & \textbf{0.4690} & 0.4720 & 0.4750 & 0.4829 & 0.4926 \\
+\bottomrule
+\end{tabular}
+\caption{Ablation 1: ghost size, cache = 1\,\% of the population, 100\,000 requests. A \emph{small}
+ghost wins; at $4C$ the ghost becomes a second cache and the miss ratio is worse than no ghost.
+Source: \code{exp8\_ablation\_ghost.csv}.}
+\label{tab:abl1}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+$\beta$ (reset threshold) & SIEVE & 1.15 & 1.25 & 1.35 & 1.5 & 2.0 \\
+\midrule
+\code{bursty} & 0.2931 & \textbf{0.2442} & \textbf{0.2442} & 0.2712 & 0.2839 & 0.2931 \\
+\code{phase}  & 0.3595 & 0.3260 & 0.3260 & 0.3260 & 0.3260 & 0.3260 \\
+\code{zipf1.0}& 0.2675 & 0.2675 & 0.2675 & 0.2675 & 0.2675 & 0.2675 \\
+\bottomrule
+\end{tabular}
+\caption{Ablation 2: adaptive-reset threshold, cache = 10\,\% of the population. The detector never
+fires on stationary traffic (no false positives, asserted in the test suite), and the two tightest
+thresholds tie; the class default $\beta=1.25$ is used.
+Source: \code{exp9\_ablation\_window.csv}.}
+\label{tab:abl2}
+\end{table}
+
+\textbf{Frozen parameters:} \code{ghost\_ratio} $=0.25$, $\beta=1.25$, window $=2{,}000$ requests,
+floor $=0.25$. They were fixed by the ablation and not touched afterwards.
+
+% ================================================================ 21
+\section{Comparative benchmarking}
+\label{sec:bench}
+
+\subsection{Design}
+
+Nine workloads $\times$ two cache sizes $\times$ three seeds $\times$ nine algorithms $=486$ replays,
+each 100\,000 requests. Every algorithm in a row receives the identical trace array and capacity. The
+algorithms are SIEVE (reference), the four candidates, the combined variant, and three external
+baselines (LRU, ARC, S3-FIFO) so that the improvement is judged against the state of the art, not only
+against its own parent.
+
+\subsection{Overall result}
+
+\begin{table}[H]
+\centering
+\small
+\footnotesize
+\begin{tabular}{lrrc}
+\toprule
+Algorithm & Mean miss ratio & Change vs SIEVE & Paired $t$-test ($n=48$) \\
+\midrule
+\textbf{SIEVE-G} & \textbf{0.5039} & $\mathbf{-3.20\,\%}$ & $t=-4.92$, $p=1.0\times10^{-5}$ \\
+SIEVE-GAR & 0.5049 & $-3.00\,\%$ & $t=-4.02$, $p=2.1\times10^{-4}$ \\
+ARC & 0.5062 & $-2.70\,\%$ & \multicolumn{1}{c}{external baseline} \\
+S3-FIFO & 0.5064 & $-2.30\,\%$ & \multicolumn{1}{c}{external baseline} \\
+SIEVE-Seg & 0.5115 & $-0.76\,\%$ & $t=-4.67$, $p=3.0\times10^{-5}$ \\
+SIEVE-AR & 0.5126 & $-1.17\,\%$ & $t=-1.86$, $p=0.069$ (not significant) \\
+SIEVE (reference) & 0.5161 & --- & --- \\
+SIEVE-F & 0.5169 & $+0.24\,\%$ & $t=+2.03$, $p=0.048$ (worse) \\
+LRU & 0.5667 & $+10.45\,\%$ & \multicolumn{1}{c}{external baseline} \\
+\bottomrule
+\end{tabular}
+\caption{Controlled comparison, 16 workload/cache configurations $\times$ 3 seeds. Source:
+\code{exp7\_candidates.csv}, \code{statistical\_tests.csv}.}
+\label{tab:cand}
+\end{table}
+
+\subsection{Where the gain comes from}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{llrrrrr}
+\toprule
+Workload & Cache & SIEVE-G & SIEVE-F & SIEVE-Seg & SIEVE-AR & SIEVE-GAR \\
+\midrule
+\code{bursty} & 1\,\%  & $-2.33$ & $+0.45$ & $-0.94$ & $0.00$ & $-2.33$ \\
+\code{bursty} & 10\,\% & $\mathbf{-16.15}$ & $+3.26$ & $-1.15$ & $-14.66$ & $-16.27$ \\
+\code{phase}  & 1\,\%  & $-2.02$ & $+0.07$ & $-1.95$ & $-0.48$ & $-1.86$ \\
+\code{phase}  & 10\,\% & $\mathbf{-17.37}$ & $0.00$ & $-4.54$ & $-7.06$ & $-19.04$ \\
+\code{zipf0.8}& 10\,\% & $-1.93$ & $0.00$ & $-1.00$ & $0.00$ & $-1.93$ \\
+\code{zipf1.0}& 10\,\% & $-1.68$ & $0.00$ & $+0.44$ & $0.00$ & $-1.68$ \\
+\code{zipf1.2}& 10\,\% & $-1.24$ & $0.00$ & $+4.59$ & $0.00$ & $-1.24$ \\
+\code{scan}   & 10\,\% & $-1.72$ & $0.00$ & $-1.35$ & $+3.24$ & $+2.62$ \\
+\code{loop}   & 10\,\% & $-1.37$ & $0.00$ & $-1.11$ & $0.00$ & $-1.37$ \\
+\code{uniform}& 10\,\% & $-0.02$ & $0.00$ & $+0.82$ & $0.00$ & $-0.02$ \\
+\bottomrule
+\end{tabular}
+\caption{Relative miss-ratio change versus SIEVE (\%, negative is better). The gain is concentrated in
+the two churn workloads; on stationary traffic SIEVE-G is a consistent 1--2\,\% better; on uniform
+traffic nothing happens, as expected.}
+\label{tab:deltas}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{figs/fig_i1_candidates_vs_sieve.png}
+\caption{Every candidate against the original SIEVE, per workload and cache size. SIEVE-G (blue) is the
+only bar that is negative nearly everywhere; SIEVE-F is a no-op; SIEVE-AR's positive bars on \code{scan}
+are the reason it is not selected.}
+\label{fig:i1}
+\end{figure}
+
+\subsection{Why the other candidates lost}
+
+\begin{itemize}
+  \item \textbf{SIEVE-F (2-bit counter):} no measurable effect on most workloads and slightly worse on
+        \code{bursty}. The reason is visible in the mechanism: what decides survival in SIEVE is
+        \emph{whether} an object was hit between two sweeps, not how many times. A second bit lengthens
+        the sweep and therefore widens the acceptance window, which mostly protects the wrong objects.
+        Rejected.
+  \item \textbf{SIEVE-Seg (segmented):} a small but significant gain overall ($-0.76\,\%$, $p=3\times
+        10^{-5}$), concentrated at small caches, but it \emph{loses} 4.6\,\% at \code{zipf1.2} with a
+        10\,\% cache and 0.8\,\% on \code{uniform}: the reserved segment wastes space when the workload
+        has nothing to prove. Rejected on the ``no regression'' criterion, and it needs two parameters.
+  \item \textbf{SIEVE-AR (hand reset):} large gains under churn ($-14.7\,\%$ on \code{bursty}) but not
+        significant overall ($p=0.069$) because it is a no-op on stationary traffic, and it \emph{hurts}
+        3.2\,\% on \code{scan}, where resetting the hand throws away useful positional information.
+        Rejected as a standalone improvement, kept as a diagnostic.
+  \item \textbf{SIEVE-GAR:} the combination is statistically as good as SIEVE-G and slightly better on
+        \code{phase} ($-19.0\,\%$), but it inherits SIEVE-AR's scan penalty ($+2.6\,\%$) and adds a
+        second parameter. Rejected on the cost criterion.
+\end{itemize}
+
+% ================================================================ 22
+\section{Results and discussion}
+\label{sec:results}
+
+\subsection{Answers to the research questions}
+
+\begin{description}[leftmargin=1.5em]
+  \item[RQ1 (faithfulness).] Yes, with the strongest evidence this project can produce: 35\,000 requests
+        compared against an independent transcription of Algorithm~1, with identical hit/miss, eviction
+        counts, contents and hand positions.
+  \item[RQ2 (efficiency).] Yes: SIEVE reduces FIFO's miss ratio by 14.3\,\% on average over 18
+        configurations against CLOCK's 8.3\,\%, and it beats LRU by 6--26\,\% on stationary power-law
+        workloads at every cache size from 0.2\,\% to 40\,\% of the population.
+  \item[RQ3 (mechanism).] Yes: the hand spends 76.7\,\% of its sampled time in the top quarter of the
+        queue; the popular-object ratio separates SIEVE (0.683) from LRU (0.481) far more sharply than
+        the miss ratio does; and the phase-change spike is larger for SIEVE than for LRU, as the paper
+        says.
+  \item[RQ4 (where SIEVE loses).] On popularity-churn workloads at moderate cache sizes: \code{phase}
+        (+15.8\,\% miss ratio vs LRU) and \code{bursty} (+15.9\,\%), and it is 0.3--1.8\,\% behind ARC on
+        most stationary configurations (though ahead of ARC on \code{scan}). It did \emph{not} lose on
+        one-off scans.
+  \item[RQ5 (improvement).] Yes for ghost-assisted admission: $-3.20\,\%$ mean over 16 configurations,
+        $-16.2\,\%$ on \code{bursty}, $-17.4\,\%$ on \code{phase}, no material regression, $p=10^{-5}$.
+        SIEVE-G is the best of nine algorithms on the grid, ahead of ARC and S3-FIFO.
+  \item[RQ6 (cost).] 31--36\,\% more Python CPU per request, one extra hash probe on the miss path, zero
+        extra per-object metadata, $0.25C$ ids of out-of-cache memory, one parameter with a flat
+        optimum.
+\end{description}
+
+\subsection{Secondary metrics}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+Algorithm & Byte miss ratio (1\,\%) & Byte miss ratio (10\,\%) & Byte miss ratio (30\,\%) \\
+\midrule
+SIEVE & \textbf{0.5273} & 0.3026 & \textbf{0.1915} \\
+ARC   & 0.5387 & 0.3030 & 0.1929 \\
+S3-FIFO & 0.5301 & \textbf{0.3020} & 0.2101 \\
+LRU   & 0.6453 & 0.3524 & 0.2067 \\
+\bottomrule
+\end{tabular}
+\caption{Byte miss ratio with log-normal object sizes (Zipf $\alpha=1.0$). SIEVE is best or joint-best
+at every size, which matters for CDNs that pay for bytes. Source: \code{exp10\_byte\_miss\_ratio.csv}.}
+\label{tab:byte}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrc}
+\toprule
+Algorithm & ns/request (1\,\% cache) & ns/request (10\,\% cache) & Per-object metadata \\
+\midrule
+LRU      & 1\,391 & 1\,237 & 16\,B \\
+FIFO     & 1\,452 & 1\,247 & 16\,B \\
+CLOCK    & 1\,462 & 1\,275 & 17\,B \\
+SIEVE    & 2\,157 & 1\,845 & 17\,B \\
+SIEVE-AR & 2\,420 & 2\,232 & 17\,B + 3 ints/cache \\
+ARC      & 2\,467 & 2\,339 & 17\,B + 2 ghosts ($\le 2C$ ids) \\
+SIEVE-G  & 2\,820 & 2\,516 & 17\,B + $0.25C$ ids (out of cache) \\
+S3-FIFO  & 2\,896 & 2\,730 & 17\,B + ghost ($C$ ids) \\
+\bottomrule
+\end{tabular}
+\caption{Cost per request in pure Python (200\,000 requests, Zipf $\alpha=1.0$). These are
+\emph{relative} costs, not throughput claims: the constant factors of Python dominate, and a C
+implementation would make the ghost lookup a single hash probe. Source:
+\code{exp11\_cost\_per\_request.csv}, \code{cost\_and\_metadata.csv}.}
+\label{tab:cost}
+\end{table}
+
+\subsection{Discussion}
+
+Three observations are worth drawing out.
+
+\textbf{First, the improvement is a repair, not a replacement.} SIEVE-G changes one bit's initial value.
+It does not add a queue, a frequency sketch or an adaptation rule, and its hit path is unchanged, which
+preserves the property that made SIEVE deployable in the first place (no locking on hits). This matters
+more than the 3.2\,\% mean gain: an improvement that reintroduces ARC's complexity would have solved the
+wrong problem.
+
+\textbf{Second, the gain is where the loss was.} The paper's own diagnosis (new objects cannot prove
+themselves; no ghost) and our own measurement (worse than LRU on the two churn workloads) point at the
+same mechanism, and the fix removes precisely that loss. On \code{bursty} at a 10\,\% cache, SIEVE-G
+(0.2475) is now better than LRU (0.2573) and level with ARC (0.2446); on \code{phase} at a 10\,\% cache,
+SIEVE-G (0.2940) is better than LRU (0.3131) and level with ARC (0.2908). The failure mode is gone.
+
+\textbf{Third, the cost is real and should be stated plainly.} The ghost adds 31--36\,\% to Python CPU
+per request, more than ARC's overhead in the same harness. In C the extra work is one hash probe and one
+push, which is why the paper's own ARC/LIRS comparisons are not dominated by such costs --- but this
+project cannot measure that, and it does not claim a throughput result. The metadata cost is genuinely
+zero for the cache itself, which is the part that matters for small objects.
+
+% ================================================================ 23
+\section{Limitations and threats to validity}
+\label{sec:limits}
+
+\subsection*{Construct validity}
+
+The miss ratio is the right metric for efficiency but not for the deployment decision the paper is
+really about. Simplicity, throughput and metadata are measured only coarsely here (lines of code,
+Python timing, byte counts). A reader who cares mainly about throughput should treat the paper's
+CacheLib numbers as authoritative and this report's timing table as indicative.
+
+\subsection*{Internal validity}
+
+\begin{itemize}
+  \item The synthetic traces have no temporal correlation, no diurnal structure, no TTLs, no object
+        updates, and no correlation between object size and popularity. Real traces have all of these.
+  \item The LFU baseline is perfect (persistent counters), which is stronger than the paper's simulator
+        LFU; this changes one comparison and is disclosed.
+  \item The ablation was run on three workloads and frozen; a different tuning set could reorder
+        SIEVE-G and SIEVE-GAR, whose difference ($-3.20$ vs $-3.00\,\%$) is small.
+  \item Python timing includes interpreter overhead proportional to the number of operations, which
+        overstates the relative cost of an algorithm with a few more dictionary operations.
+\end{itemize}
+
+\subsection*{External validity}
+
+Nothing in this report establishes a miss-ratio improvement on production CDN or KV traces. The
+improvement is demonstrated on workloads that follow the paper's own description of web traffic, and
+the paper's own result (SIEVE wins on more than 45\,\% of 1\,559 traces) could shift either way once a
+ghost is added. The honest claim is conditional: \emph{if} a workload has popularity churn at moderate
+cache sizes, a ghost-assisted admission filter should help, for the mechanistic reason given.
+
+\subsection*{Reproducibility}
+
+All seeds, trace lengths and parameters are recorded in the notebooks and in the CSV files; the
+notebooks execute end to end in about two minutes each; the test suite passes from a clean interpreter.
+The two notebooks embed the full source, so they do not depend on the package being installed.
+
+% ================================================================ 24
+\section{Conclusion}
+
+SIEVE is a genuinely interesting result: a one-bit change to a fifty-year-old algorithm produces a
+policy that is simpler than LRU, cheaper in metadata than every learned policy, free of locking on the
+hit path, and competitive with the state of the art on web-cache workloads. This project reconstructed
+it, proved the reconstruction faithful at the request level, reproduced its behaviour on synthetic
+traffic, and found the two places where it is weak --- both of them situations in which the popularity
+distribution moves.
+
+The improvement that came out of that evidence is small in code and large in effect where it matters: a
+bounded ghost queue, consulted only at admission, gives recently evicted objects one extra sweep of
+protection. It removes SIEVE's 16--17\,\% deficit against LRU on churn workloads, improves the mean miss
+ratio by 3.2\,\% across 16 configurations with $p=10^{-5}$, and makes the variant the best of nine
+algorithms on the evaluation grid --- while leaving the hit path, the queue, the hand and the per-object
+metadata exactly as they were.
+
+The larger lesson is methodological. A paper's headline claim ("simpler than LRU, better than the state
+of the art") is not one claim but several, and they do not all survive the same test. Faithfulness of an
+algorithm can be established almost completely in a sandbox; efficiency claims need the paper's traces;
+and a limitation can be found and repaired without them, provided the mechanism is understood well
+enough to be measured.
+
+% ================================================================ 25
+\section{Future work}
+
+\begin{enumerate}
+  \item \textbf{Evaluate SIEVE-G on the paper's public traces} (Wiki CDN, Tencent Photo, Meta, Twitter)
+        using libCacheSim. The change is a drop-in: one hook on eviction, one on admission, no change to
+        the data structure. This is the single most valuable next step, because it converts a synthetic
+        result into a claim about real traffic.
+  \item \textbf{Replace the FIFO ghost with a counting structure} (a small Bloom filter or a 4-bit
+        counter per ghost entry) and test whether re-reference \emph{count} beats re-reference
+        \emph{presence} --- the S3-FIFO ghost already carries a counter, and the comparison is cheap.
+  \item \textbf{Make the ghost size adaptive} from the ghost hit rate, removing the last parameter.
+  \item \textbf{Combine SIEVE-G with segmentation only at small caches}, where SIEVE-Seg showed a gain,
+        with a threshold on the observed ghost hit rate rather than on the cache size.
+  \item \textbf{Measure throughput in C.} A CacheLib implementation would settle whether the extra hash
+        probe matters, and would allow the multi-threaded claim to be re-tested with the ghost in place.
+  \item \textbf{Re-run the paper's Belady experiment} (Fig.~12c) with SIEVE-G as the primitive: the ghost
+        is a cheap oracle-like hint, so the combination may close part of the remaining gap.
+\end{enumerate}
+
+% ================================================================ references
+\begin{thebibliography}{99}
+\setlength{\itemsep}{1pt}
+\bibitem{sieve} Y.~Zhang, J.~Yang, Y.~Yue, Y.~Vigfusson, K.~V. Rashmi. \emph{SIEVE is Simpler than LRU:
+an Efficient Turn-Key Eviction Algorithm for Web Caches}. USENIX NSDI '24, 2024.
+\bibitem{sieve-repo} cacheMon. \emph{NSDI24-SIEVE: simulator, traces and prototypes}.
+\url{https://github.com/cacheMon/NSDI24-SIEVE}, Apache-2.0, accessed December 2026.
+\bibitem{sieve-site} cacheMon. \emph{SIEVE: an Efficient Turn-Key Eviction Algorithm for Web Caches}.
+\url{https://cachemon.github.io/SIEVE-website/}, accessed December 2026.
+\bibitem{libcachesim} cacheMon. \emph{libCacheSim: a high-performance cache simulator}.
+\url{https://github.com/cacheMon/libCacheSim}.
+\bibitem{s3fifo} J.~Yang, Y.~Zhang, Z.~Qiu, Y.~Yue, K.~V. Rashmi. \emph{FIFO Queues are All You Need for
+Cache Eviction}. ACM SOSP 2023.
+\bibitem{arc} N.~Megiddo, D.~S. Modha. \emph{ARC: A Self-Tuning, Low Overhead Replacement Cache}.
+USENIX FAST 2003.
+\bibitem{clock} F.~J. Corbato. \emph{A Paging Experiment with the Multics System}. 1969; see also
+S.~Jiang, X.~Zhang, \emph{LIRS} and the CLOCK family literature cited therein.
+\bibitem{belady} L.~A. Belady. \emph{A Study of Replacement Algorithms for a Virtual-Storage Computer}.
+IBM Systems Journal, 1966.
+\bibitem{2q} T.~Johnson, D.~Shasha. \emph{2Q: A Low Overhead High Performance Buffer Management
+Replacement Algorithm}. VLDB 1994.
+\bibitem{lirs} S.~Jiang, X.~Zhang. \emph{LIRS: An Efficient Low Inter-reference Recency Set Replacement
+Policy}. ACM SIGMETRICS 2002.
+\bibitem{cachelib} Meta. \emph{CacheLib: a flexible cache library for caching workloads}.
+\url{https://github.com/facebook/CacheLib}.
+\bibitem{cachelus} L.~V. Rodriguez, F.~L. P. de~Oliveira, et al. \emph{Learning Cache Replacement with
+CACHEUS}. USENIX FAST 2021.
+\end{thebibliography}
+
+\appendix
+
+% ================================================================ appendix A
+\section{Viva preparation: likely questions and grounded answers}
+
+\begin{description}[leftmargin=1.3em]
+  \item[Q: What exactly does SIEVE change relative to CLOCK?] One decision: when the hand finds a
+        visited object, CLOCK moves it to the head of the queue (FIFO-Reinsertion) and SIEVE leaves it
+        where it is. Everything else --- FIFO order, one bit, insertion at the head --- is the same.
+  \item[Q: Why does leaving the object in place matter?] Because it keeps survivors out of the head
+        region. New objects stay clustered at the head, so when the hand sweeps through the survivors
+        quickly (they are all marked), it arrives at the new objects almost immediately and evicts the
+        ones that were not reused. That is quick demotion, and it is what CLOCK lacks.
+  \item[Q: What is the eviction candidate in SIEVE?] The first unvisited object the hand meets while
+        walking from its current position towards the head. It is usually neither the tail nor the head.
+  \item[Q: Why is a hit cheap?] It writes one bit. There is no list surgery, so no lock is needed on the
+        hit path in a concurrent implementation --- the property the paper's throughput result rests on.
+  \item[Q: What is the complexity?] $O(1)$ per operation amortised; a single eviction can examine up to
+        $C$ objects, but every examination clears a bit that a hit must set again, so total work over a
+        trace is $O(n)$.
+  \item[Q: How did you know your implementation is right?] I compared it request by request against a
+        naive transcription of the paper's pseudocode: 35\,000 requests over seven cache sizes, asserting
+        hit/miss, eviction count, cache contents and the hand position after every single request.
+  \item[Q: Why did you not reproduce the paper's main table?] The traces are hundreds of gigabytes to
+        terabytes and are not distributable into this environment; the proprietary CDN traces are not
+        public. I reproduced the paper's synthetic experiments (Tier 2) and built an independent grid
+        (Tier 3), and I mark every table with its tier.
+  \item[Q: Where does SIEVE lose?] On popularity-churn workloads at moderate cache sizes: \code{phase}
+        and \code{bursty} at a 10\,\% cache, by about 16\,\% miss ratio against LRU. The interval miss
+        ratio shows the mechanism: after a changeover the hand is near the head while the stale objects
+        are near the tail.
+  \item[Q: What is your improvement and why does it work?] SIEVE-G keeps a bounded FIFO ghost of recently
+        evicted ids and admits an object with \code{visited}$=1$ if it is found there. A re-reference
+        within the ghost window is direct evidence of popularity, and one extra sweep is exactly the
+        protection SIEVE never gives a returning object.
+  \item[Q: How is that not ARC?] ARC has two real lists, two ghosts and an adaptive target size; SIEVE-G
+        has one queue, one hand, one bit and a ghost that only changes the initial value of that bit. No
+        per-object metadata, one parameter, and the hit path is unchanged.
+  \item[Q: How much does it cost?] 31--36\,\% more Python CPU per request, one hash probe per miss, zero
+        per-object metadata, $0.25C$ ids of memory outside the cache.
+  \item[Q: Is the gain statistically real?] Yes: paired $t$-test on 48 configuration-seed pairs,
+        $-3.20\,\%$ mean, $t=-4.92$, $p=1.0\times10^{-5}$.
+  \item[Q: What would you do with more time?] Run SIEVE-G on the paper's public traces with libCacheSim,
+        and measure throughput in C to see whether the extra hash probe is affordable.
+\end{description}
+
+% ================================================================ appendix B
+\section{Deliverables, configuration and how to reproduce}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lp{8.6cm}}
+\toprule
+File & Content \\
+\midrule
+\code{SIEVE\_Research\_Report.pdf} & this document \\
+\code{SIEVE\_Original\_Implementation.ipynb} & reconstruction, validation, reproduction experiments \\
+\code{SIEVE\_Improved\_Implementation.ipynb} & gap analysis, candidates, ablation, benchmarking \\
+\code{SIEVE\_Research\_Presentation.pptx} & slide deck of the whole project \\
+\code{SIEVE\_Experimental\_Results/} & 11 CSV result files, 9 PNG figures, cost/metadata and
+statistics tables \\
+\code{README.md} & setup, execution order, how to regenerate every table and figure \\
+\code{REFERENCES.md} & full source register with URLs, licences and usage \\
+\code{requirements.txt} & dependency specification \\
+\code{src/sievesim/} & the package (core, variants, workloads, simulate, experiments, figures) \\
+\code{tests/test\_algorithms.py} & 11 validation groups \\
+\bottomrule
+\end{tabular}
+\caption{Project deliverables.}
+\label{tab:deliv}
+\end{table}
+
+\subsection*{Reproduction recipe}
+
+\begin{lstlisting}[language=bash]
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+python tests/test_algorithms.py                 # 11/11 validation groups
+
+jupyter nbconvert --to notebook --execute --inplace SIEVE_Original_Implementation.ipynb
+jupyter nbconvert --to notebook --execute --inplace SIEVE_Improved_Implementation.ipynb
+# each notebook writes SIEVE_Experimental_Results/*.csv and figures/*.png
+\end{lstlisting}
+
+Runtime: about 2 minutes per notebook on a single CPU core. Seeds: every experiment fixes its seed and
+records it in the CSV.
+
+\subsection*{Experiment register (abridged)}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{llp{6.2cm}}
+\toprule
+ID & Notebook & Purpose \\
+\midrule
+E1 & original & miss ratio and popular-object ratio versus cache size (paper Fig.~8) \\
+E2 & original & sensitivity to Zipf skew (paper Fig.~9a,b) \\
+E3 & original & hand movement over time (paper Fig.~9c) \\
+E4 & original & interval miss ratio across a phase change (paper Fig.~10a) \\
+E5 & original & one-off scans injected into Zipfian traffic (paper §7.2) \\
+E6 & original & nine-workload $\times$ two-cache-size grid, six algorithms \\
+E7 & improved & nine algorithms $\times$ nine workloads $\times$ two caches $\times$ three seeds \\
+E8 & improved & ablation of the ghost size \\
+E9 & improved & ablation of the adaptive-reset threshold \\
+E10 & improved & byte miss ratio with log-normal object sizes \\
+E11 & improved & cost per request and metadata accounting \\
+\bottomrule
+\end{tabular}
+\caption{Experiment register. Each experiment writes one CSV named after its ID.}
+\label{tab:expreg}
+\end{table}
+
+\end{document}
