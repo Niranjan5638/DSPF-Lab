@@ -98,8 +98,8 @@ jupyter nbconvert --to notebook --execute --inplace SIEVE_Original_Implementatio
 jupyter nbconvert --to notebook --execute --inplace SIEVE_Improved_Implementation.ipynb
 ```
 
-Each notebook takes about **2 minutes** on one core and writes its CSV and PNG outputs into
-`SIEVE_Experimental_Results/`.
+Each notebook takes about **15 seconds** on one core and prints or plots every result inside the
+notebook itself — there are no CSV or PNG files to collect.
 
 ## 9. Dataset acquisition
 
@@ -115,7 +115,8 @@ proprietary) are **not** used: they cannot be downloaded into this environment. 
 ```bash
 python -c "
 from sievesim import experiments as E
-E.miss_ratio_vs_size(outdir='SIEVE_Experimental_Results')
+df = E.miss_ratio_vs_size()      # returns a DataFrame, writes nothing
+print(df.head())
 "
 ```
 
@@ -135,8 +136,8 @@ importable as `sievesim` if `src` is on the path).
 
 ## 12. Regenerating graphs and tables
 
-* Figures: the plotting functions live in `src/sievesim/figures.py`; the notebooks call them and save
-  PNGs into `SIEVE_Experimental_Results/figures/`.
+* Figures: every plot in the notebooks is drawn inline with `matplotlib`, so re-running a cell redraws
+  it. The `src/sievesim/` package is the reference implementation used for the report and the deck.
 * Tables in the report are transcriptions of specific CSV files; the report states the source file in
   every table caption.
 * Results live inside the notebooks now (printed tables and inline plots), so nothing has to be
