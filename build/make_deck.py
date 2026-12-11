@@ -30,7 +30,9 @@ LOGO = "/scratch/work/logos/logo_b.png"
 
 NAVY = RGBColor(0x1A, 0x16, 0x50)
 NAVY_D = RGBColor(0x0E, 0x0B, 0x33)
-ORANGE = RGBColor(0xF2, 0xA0, 0x3D)
+ORANGE = RGBColor(0xF2, 0xA0, 0x3D)          # graphics only (rules, bars, fills)
+AMBER_TXT = RGBColor(0x8A, 0x45, 0x00)       # amber for TEXT on light grounds (5.9:1 on white)
+FOOT = RGBColor(0x55, 0x5D, 0x6B)            # footer text (7.0:1 on white)
 GREEN = RGBColor(0x1E, 0x8A, 0x3B)
 GREY = RGBColor(0x5A, 0x62, 0x72)
 MID = RGBColor(0x8A, 0x92, 0xA2)
@@ -89,7 +91,7 @@ def content_slide(title, sec_idx, subtitle=None, kicker=None):
         kicker = (f"SECTION {sec_idx + 1} OF 8  ·  {SECTIONS[sec_idx].upper()}"
                   if sec_idx is not None else "REFERENCES  ·  ARTEFACTS  ·  ACKNOWLEDGEMENTS")
     p.text = kicker
-    p.font.size = Pt(10.5); p.font.bold = True; p.font.color.rgb = ORANGE; p.font.name = FONT
+    p.font.size = Pt(11); p.font.bold = True; p.font.color.rgb = AMBER_TXT; p.font.name = FONT
     if sec_idx is not None:
         section_strip(s, sec_idx)
     # title
@@ -115,12 +117,12 @@ def content_slide(title, sec_idx, subtitle=None, kicker=None):
     p = tb.text_frame.paragraphs[0]
     p.text = ("SIEVE: reproduction, evaluation and improvement  ·  DSPF  ·  "
               "Niranjan Rao  ·  MTech AI, IIIT Bhopal")
-    p.font.size = Pt(8.5); p.font.color.rgb = MID; p.font.name = FONT
+    p.font.size = Pt(9); p.font.color.rgb = FOOT; p.font.name = FONT
     tb = s.shapes.add_textbox(Inches(12.2), Inches(7.06), Inches(0.65), Inches(0.28))
     p = tb.text_frame.paragraphs[0]
     p.text = str(len(prs.slides._sldIdLst))
     p.alignment = PP_ALIGN.RIGHT
-    p.font.size = Pt(9); p.font.color.rgb = MID; p.font.name = FONT
+    p.font.size = Pt(9.5); p.font.color.rgb = FOOT; p.font.name = FONT
     return s
 
 
@@ -191,7 +193,7 @@ def figure(s, name, left, top, width, caption=None):
         tf = tb.text_frame; tf.word_wrap = True
         p = tf.paragraphs[0]
         p.text = caption
-        p.font.size = Pt(9.5); p.font.color.rgb = GREY; p.font.name = FONT
+        p.font.size = Pt(10); p.font.color.rgb = FOOT; p.font.name = FONT
         p.italic = True
 
 
@@ -225,7 +227,7 @@ def code_box(s, lines, left, top, width, height, size=11.5):
         p.text = line
         p.alignment = PP_ALIGN.LEFT
         p.font.size = Pt(size); p.font.name = MONO
-        p.font.color.rgb = ORANGE if "#" in line else NAVY
+        p.font.color.rgb = AMBER_TXT if "#" in line else NAVY
     return box
 
 
@@ -250,7 +252,7 @@ p.text = "Indian Institute of Information Technology, Bhopal"
 p.font.size = Pt(17); p.font.bold = True; p.font.color.rgb = WHITE; p.font.name = FONT
 p2 = tf.add_paragraph()
 p2.text = "Data Structures and Programming Fundamentals  ·  MTech Artificial Intelligence, First Year"
-p2.font.size = Pt(12); p2.font.color.rgb = RGBColor(0xC5, 0xCB, 0xE0); p2.font.name = FONT
+p2.font.size = Pt(12.5); p2.font.color.rgb = RGBColor(0xD6, 0xDB, 0xEC); p2.font.name = FONT
 
 tb = s.shapes.add_textbox(Inches(0.95), Inches(2.35), Inches(9.9), Inches(2.0))
 tf = tb.text_frame; tf.word_wrap = True
@@ -270,7 +272,7 @@ for i, line in enumerate(["Presented by: Niranjan Rao",
                           "Date: 11 December 2026"]):
     p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
     p.text = line
-    p.font.size = Pt(13); p.font.color.rgb = RGBColor(0xDA, 0xDF, 0xEE); p.font.name = FONT
+    p.font.size = Pt(13.5); p.font.color.rgb = RGBColor(0xE8, 0xEC, 0xF6); p.font.name = FONT
 notes(s, "Good morning. This is a reproduction and improvement study of SIEVE, a cache eviction "
          "algorithm published at NSDI 2024. The talk follows the course format: introduction, "
          "baseline paper, research motivation, proposed methodology, improvements, experimental "
@@ -374,15 +376,15 @@ for i, lab in enumerate(labels):
     sh.line.color.rgb = RGBColor(0xB8, 0xC2, 0xD2); sh.shadow.inherit = False
     p = sh.text_frame.paragraphs[0]
     p.text = lab; p.alignment = PP_ALIGN.CENTER
-    p.font.size = Pt(10); p.font.color.rgb = GREY; p.font.name = FONT
+    p.font.size = Pt(11); p.font.bold = True; p.font.color.rgb = NAVY; p.font.name = FONT
 tb = s.shapes.add_textbox(Inches(x0), Inches(1.98), Inches(5.0), Inches(0.3))
 p = tb.text_frame.paragraphs[0]
 p.text = "head — new objects enter here"
-p.font.size = Pt(11); p.font.bold = True; p.font.color.rgb = ORANGE; p.font.name = FONT
+p.font.size = Pt(11.5); p.font.bold = True; p.font.color.rgb = AMBER_TXT; p.font.name = FONT
 tb = s.shapes.add_textbox(Inches(x0 + 5 * cw - 1.3), Inches(3.16), Inches(2.0), Inches(0.3))
 p = tb.text_frame.paragraphs[0]
 p.text = "tail — oldest"
-p.font.size = Pt(10.5); p.font.color.rgb = GREY; p.font.name = FONT
+p.font.size = Pt(11); p.font.color.rgb = NAVY; p.font.name = FONT
 ar = s.shapes.add_shape(MSO_SHAPE.RIGHT_ARROW, Inches(x0 + 0.9), Inches(3.42), Inches(6.1), Inches(0.24))
 ar.fill.solid(); ar.fill.fore_color.rgb = NAVY; ar.line.fill.background(); ar.shadow.inherit = False
 tb = s.shapes.add_textbox(Inches(x0), Inches(3.74), Inches(7.4), Inches(0.3))
@@ -551,7 +553,7 @@ bullets(s, [
     "of LRU and FIFO with list models",
     "Two real bugs were found by these tests: an ARC ghost-entry deletion ordering bug at capacity 1, "
     "and an S3-FIFO capacity overshoot",
-], left=0.55, top=5.15, width=6.3, size=12, space=5)
+], left=0.55, top=4.55, width=6.3, size=12.5, space=6)
 notes(s, "The decisive test is the middle box: the same behaviour as the paper's own pseudocode, "
          "request by request, including where the hand points. That is what makes later measurements "
          "trustworthy.")
@@ -654,7 +656,10 @@ bullets(s, [
     "(asserted in the test suite)",
     "Frozen before the final comparison: ghost = 0.25 C, β = 1.25, window = 2,000 requests — no "
     "tuning on the test set",
-], top=3.95, width=12.2, size=13, space=7)
+], top=3.90, width=12.2, size=13.5, space=8)
+callout(s, "Frozen for every later experiment: ghost = 0.25 × C ids  ·  β = 1.25  ·  window = 2,000 "
+           "requests  ·  floor = 0.25", 0.55, 5.30, 12.2, 0.5,
+        accent=GREEN, size=12.5, fill=RGBColor(0xEC, 0xF6, 0xEE))
 notes(s, "The U-shape in the first table is the interesting part: too small and you forget the object, "
          "too large and you keep re-admitting weak ones.")
 
@@ -698,17 +703,17 @@ bullets(s, [
     "SIEVE is best on 0 of 18 grid configurations (a perfect LFU wins 12, ARC 6)",
     "Reasons: stationary traces suit ARC's adaptation; our traces are 100–200k, not billions; our ARC "
     "has full-size ghost lists",
-], left=0.65, top=2.55, width=5.9, size=12, space=5)
+], left=0.65, top=2.55, width=5.9, size=12.5, space=6)
 callout(s, "2. SIEVE was not hurt by one-off scans", 6.75, 1.95, 6.0, 0.5, accent=ORANGE, size=13)
 bullets(s, [
     "SIEVE stayed ahead of LRU at every scan fraction from 0 % to 50 %",
     "One-off scan objects are precisely what quick demotion discards cheaply",
     "The paper's block traces contain re-scanned ranges; our loop workload is closer, and there SIEVE "
     "is still ahead of LRU but behind ARC",
-], left=6.85, top=2.55, width=5.9, size=12, space=5)
+], left=6.85, top=2.55, width=5.9, size=12.5, space=6)
 callout(s, "The bounded claim: on stationary synthetic traffic SIEVE is about as efficient as ARC and "
            "clearly better than LRU, FIFO and CLOCK. The paper's production-trace advantage cannot be "
-           "tested here.", 0.55, 5.65, 12.2, 0.9, accent=NAVY, size=12.5, fill=LIGHT)
+           "tested here.", 0.55, 4.90, 12.2, 0.85, accent=NAVY, size=13, fill=LIGHT)
 notes(s, "An examiner will ask what failed. This slide is the answer, and it is deliberate: the "
          "comparison is bounded by the traces we can run, and we say so.")
 
