@@ -37,7 +37,7 @@ ghost-assisted admission filter).
 ```
 SIEVE_Research_Project/
 ├── SIEVE_Research_Report.pdf            37-page report
-├── SIEVE_Research_Presentation.pptx     24-slide deck, DSPF 8-section format, IIIT Bhopal branding,
+├── SIEVE_Research_Presentation.pptx     15-slide deck, DSPF 8-section format, IIIT Bhopal branding,
 │                                        WCAG-AA contrast (lowest text/background ratio 6.1:1)
 ├── SIEVE_Original_Implementation.ipynb  reconstruction + validation + reproduction (E1–E6)
 ├── SIEVE_Improved_Implementation.ipynb  gap analysis + candidates + benchmarking (E7–E11)
