@@ -1,0 +1,212 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyperFirstAtBeginDocument{\AtBeginDocument}
+\HyperFirstAtBeginDocument{\ifx\hyper@anchor\@undefined
+\global\let\oldnewlabel\newlabel
+\gdef\newlabel#1#2{\newlabelxx{#1}#2}
+\gdef\newlabelxx#1#2#3#4#5#6{\oldnewlabel{#1}{{#2}{#3}}}
+\AtEndDocument{\ifx\hyper@anchor\@undefined
+\let\newlabel\oldnewlabel
+\fi}
+\fi}
+\global\let\hyper@last\relax 
+\gdef\HyperFirstAtBeginDocument#1{#1}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\@writefile{toc}{\contentsline {section}{Abstract}{1}{Doc-Start}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{4}{section.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2}Background: web caches and cache replacement}{5}{section.2}\protected@file@percent }
+\newlabel{sec:bg}{{2}{5}{Background: web caches and cache replacement}{section.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}What a web cache is, and what it is measured by}{5}{subsection.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Why an eviction algorithm is needed}{5}{subsection.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}The two properties the paper builds on}{6}{subsection.2.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}LRU and the existing approaches}{6}{section.3}\protected@file@percent }
+\newlabel{sec:lru}{{3}{6}{LRU and the existing approaches}{section.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}LRU}{6}{subsection.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}CLOCK, Second Chance, FIFO-Reinsertion}{6}{subsection.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Multi-queue and adaptive policies}{6}{subsection.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}Overview of the original paper}{7}{section.4}\protected@file@percent }
+\newlabel{sec:paper}{{4}{7}{Overview of the original paper}{section.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Bibliographic details}{7}{subsection.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Contributions claimed by the authors}{7}{subsection.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Our reading of what the paper establishes}{7}{subsection.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5}Problem statement and research motivation}{7}{section.5}\protected@file@percent }
+\newlabel{sec:problem}{{5}{7}{Problem statement and research motivation}{section.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6}The SIEVE algorithm}{8}{section.6}\protected@file@percent }
+\newlabel{sec:sieve}{{6}{8}{The SIEVE algorithm}{section.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.1}Data structures}{8}{subsection.6.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.2}Operations}{8}{subsection.6.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces The SIEVE queue. New objects enter at the head; the hand walks from the tail towards the head, clearing visited bits and evicting the first object whose bit is clear. Survivors are not moved, so proven objects drift towards the tail and new objects stay clustered at the head, where the hand arrives quickly.\relax }}{9}{figure.caption.1}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{fig:queue}{{1}{9}{The SIEVE queue. New objects enter at the head; the hand walks from the tail towards the head, clearing visited bits and evicting the first object whose bit is clear. Survivors are not moved, so proven objects drift towards the tail and new objects stay clustered at the head, where the hand arrives quickly.\relax }{figure.caption.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.3}Pseudocode}{9}{subsection.6.3}\protected@file@percent }
+\newlabel{lst:sieve}{{1}{9}{SIEVE, Algorithm 1 of the paper, transcribed}{lstlisting.1}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {1}{\ignorespaces SIEVE, Algorithm 1 of the paper, transcribed.}}{9}{lstlisting.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.4}Worked example}{9}{subsection.6.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Step-by-step execution of SIEVE on a three-object cache. Request 4 shows lazy promotion (nothing moves); request 5 shows sifting (the popular object is skipped, the one-hit wonder is evicted).\relax }}{9}{table.caption.2}\protected@file@percent }
+\newlabel{tab:trace}{{1}{9}{Step-by-step execution of SIEVE on a three-object cache. Request 4 shows lazy promotion (nothing moves); request 5 shows sifting (the popular object is skipped, the one-hit wonder is evicted).\relax }{table.caption.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.5}Why it works: lazy promotion, quick demotion, self-adjusting threshold}{9}{subsection.6.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7}Data structures and algorithmic complexity}{10}{section.7}\protected@file@percent }
+\newlabel{sec:ds}{{7}{10}{Data structures and algorithmic complexity}{section.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.1}Representation used in this project}{10}{subsection.7.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Mapping from the paper's data structures to the implementation.\relax }}{10}{table.caption.3}\protected@file@percent }
+\newlabel{tab:map}{{2}{10}{Mapping from the paper's data structures to the implementation.\relax }{table.caption.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.2}Complexity}{10}{subsection.7.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {8}Mathematical and technical analysis}{10}{section.8}\protected@file@percent }
+\newlabel{sec:math}{{8}{10}{Mathematical and technical analysis}{section.8}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.1}Notation (from the paper)}{11}{subsection.8.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.2}The paper's invariant}{11}{subsection.8.2}\protected@file@percent }
+\newlabel{eq:invariant}{{4}{11}{The paper's invariant}{equation.8.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3}Derivation 1: the threshold adapts in the right direction (ours)}{11}{subsection.8.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.4}Derivation 2: expected survival of an object of known popularity (ours)}{11}{subsection.8.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.5}What the analysis does not establish}{12}{subsection.8.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {9}Research objectives and questions}{12}{section.9}\protected@file@percent }
+\newlabel{sec:obj}{{9}{12}{Research objectives and questions}{section.9}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.1}Objectives}{12}{subsection.9.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.2}Research questions}{12}{subsection.9.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {10}Literature and source review}{12}{section.10}\protected@file@percent }
+\newlabel{sec:lit}{{10}{12}{Literature and source review}{section.10}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.1}Primary source}{12}{subsection.10.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.2}Verified external sources}{12}{subsection.10.2}\protected@file@percent }
+\gdef \LT@i {\LT@entry 
+    {1}{97.35826pt}\LT@entry 
+    {1}{108.73918pt}\LT@entry 
+    {1}{74.59596pt}\LT@entry 
+    {1}{171.3356pt}}
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Source register (abridged; the full register is \texttt  {REFERENCES.md}).\relax }}{13}{table.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.3}Datasets: availability and the resulting limitation}{13}{subsection.10.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {11}Original algorithm implementation}{14}{section.11}\protected@file@percent }
+\newlabel{sec:impl}{{11}{14}{Original algorithm implementation}{section.11}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.1}Architecture}{14}{subsection.11.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Module structure of the implementation.\relax }}{14}{table.caption.4}\protected@file@percent }
+\newlabel{tab:modules}{{4}{14}{Module structure of the implementation.\relax }{table.caption.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.2}How each algorithmic concept maps to code}{14}{subsection.11.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.3}Interpretation required where the paper is silent}{14}{subsection.11.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {12}Testing and validation}{15}{section.12}\protected@file@percent }
+\newlabel{sec:test}{{12}{15}{Testing and validation}{section.12}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {12.1}Test strategy}{15}{subsection.12.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {12.2}Results}{15}{subsection.12.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Validation suite: 11/11 groups pass (\texttt  {python tests/test\_algorithms.py}).\relax }}{15}{table.caption.5}\protected@file@percent }
+\newlabel{tab:tests}{{5}{15}{Validation suite: 11/11 groups pass (\code {python tests/test\_algorithms.py}).\relax }{table.caption.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {13}The paper's experimental methodology}{15}{section.13}\protected@file@percent }
+\newlabel{sec:method}{{13}{15}{The paper's experimental methodology}{section.13}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Experimental methodology of the paper, as extracted for reproduction.\relax }}{16}{table.caption.6}\protected@file@percent }
+\newlabel{tab:method}{{6}{16}{Experimental methodology of the paper, as extracted for reproduction.\relax }{table.caption.6}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {14}Experimental reproduction}{17}{section.14}\protected@file@percent }
+\newlabel{sec:repro}{{14}{17}{Experimental reproduction}{section.14}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.1}Reproduction tiers}{17}{subsection.14.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces Reproduction tier achieved for each experiment of the paper.\relax }}{17}{table.caption.7}\protected@file@percent }
+\newlabel{tab:tiers}{{7}{17}{Reproduction tier achieved for each experiment of the paper.\relax }{table.caption.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.2}Setup used here}{17}{subsection.14.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.3}Result 1: miss ratio and popular-object ratio versus cache size (Fig.\nobreakspace  {}\ref {fig:r1})}{17}{subsection.14.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {8}{\ignorespaces Reproduced (Tier 2) object miss ratio versus cache size. Zipf $\alpha =1.0$, 200\,000 requests, 20\,000 objects, seed 1. Computed by the project notebooks.\relax }}{17}{table.caption.8}\protected@file@percent }
+\newlabel{tab:exp1}{{8}{17}{Reproduced (Tier 2) object miss ratio versus cache size. Zipf $\alpha =1.0$, 200\,000 requests, 20\,000 objects, seed 1. Computed by the project notebooks.\relax }{table.caption.8}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Miss ratio versus cache size (log $x$-axis). SIEVE and ARC track each other and are well below LRU and FIFO at every size; all policies converge at very large caches where the compulsory misses dominate. Reproduced from \texttt  {exp1}.\relax }}{18}{figure.caption.9}\protected@file@percent }
+\newlabel{fig:r1}{{2}{18}{Miss ratio versus cache size (log $x$-axis). SIEVE and ARC track each other and are well below LRU and FIFO at every size; all policies converge at very large caches where the compulsory misses dominate. Reproduced from \code {exp1}.\relax }{figure.caption.9}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Popular-object ratio: the fraction of the cache occupied by the $C$ most frequently requested objects. The separation between policies is far sharper than in the miss ratio, which is exactly the point of the metric: SIEVE fills the cache with objects that deserve it, LRU does not.\relax }}{18}{figure.caption.10}\protected@file@percent }
+\newlabel{fig:r2}{{3}{18}{Popular-object ratio: the fraction of the cache occupied by the $C$ most frequently requested objects. The separation between policies is far sharper than in the miss ratio, which is exactly the point of the metric: SIEVE fills the cache with objects that deserve it, LRU does not.\relax }{figure.caption.10}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.4}Result 2: sensitivity to popularity skew (Fig.\nobreakspace  {}\ref {fig:r3})}{19}{subsection.14.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {9}{\ignorespaces Reproduced (Tier 2) miss ratio versus Zipf skewness, cache = 10\,\% of the population, 200\,000 requests. Computed by the project notebooks.\relax }}{19}{table.caption.11}\protected@file@percent }
+\newlabel{tab:exp2}{{9}{19}{Reproduced (Tier 2) miss ratio versus Zipf skewness, cache = 10\,\% of the population, 200\,000 requests. Computed by the project notebooks.\relax }{table.caption.11}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Miss ratio and popular-object ratio versus popularity skew (paper Figs.\nobreakspace  {}9a and 9b). SIEVE's advantage holds across the middle of the range and vanishes at extreme skew, where every policy keeps the same handful of objects.\relax }}{19}{figure.caption.12}\protected@file@percent }
+\newlabel{fig:r3}{{4}{19}{Miss ratio and popular-object ratio versus popularity skew (paper Figs.~9a and 9b). SIEVE's advantage holds across the middle of the range and vanishes at extreme skew, where every policy keeps the same handful of objects.\relax }{figure.caption.12}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.5}Result 3: the hand's trajectory (Fig.\nobreakspace  {}\ref {fig:r5})}{19}{subsection.14.5}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Hand position counted from the tail, over logical time. The saw-tooth pattern is a burst of evictions pulling the hand back; the long plateaus near the capacity line are the quick-demotion regime.\relax }}{20}{figure.caption.13}\protected@file@percent }
+\newlabel{fig:r5}{{5}{20}{Hand position counted from the tail, over logical time. The saw-tooth pattern is a burst of evictions pulling the hand back; the long plateaus near the capacity line are the quick-demotion regime.\relax }{figure.caption.13}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.6}Result 4: a phase change (Fig.\nobreakspace  {}\ref {fig:r6})}{20}{subsection.14.6}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {10}{\ignorespaces Reproduced (Tier 2) interval miss ratio across a popularity phase change at request 100\,000 (windows of 2\,000 requests, $C=2\,000$). Peak after the changeover: LFU 0.734, SIEVE 0.684, ARC 0.502, LRU/CLOCK/FIFO 0.448. Computed by the project notebooks.\relax }}{20}{table.caption.14}\protected@file@percent }
+\newlabel{tab:phase}{{10}{20}{Reproduced (Tier 2) interval miss ratio across a popularity phase change at request 100\,000 (windows of 2\,000 requests, $C=2\,000$). Peak after the changeover: LFU 0.734, SIEVE 0.684, ARC 0.502, LRU/CLOCK/FIFO 0.448. Computed by the project notebooks.\relax }{table.caption.14}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Interval miss ratio across the phase change (paper Fig.\nobreakspace  {}10a). SIEVE's spike is larger than LRU's because the hand is parked near the head while the stale objects sit near the tail; it then recovers quickly. LFU never recovers.\relax }}{20}{figure.caption.15}\protected@file@percent }
+\newlabel{fig:r6}{{6}{20}{Interval miss ratio across the phase change (paper Fig.~10a). SIEVE's spike is larger than LRU's because the hand is parked near the head while the stale objects sit near the tail; it then recovers quickly. LFU never recovers.\relax }{figure.caption.15}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.7}Result 5: scans, loops and the nine-workload grid}{21}{subsection.14.7}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {11}{\ignorespaces Reproduced (Tier 3) effect of one-off sequential scans mixed into Zipfian traffic, 10\,\% cache. Computed by the project notebooks.\relax }}{21}{table.caption.16}\protected@file@percent }
+\newlabel{tab:scan}{{11}{21}{Reproduced (Tier 3) effect of one-off sequential scans mixed into Zipfian traffic, 10\,\% cache. Computed by the project notebooks.\relax }{table.caption.16}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {12}{\ignorespaces Reproduced (Tier 3) miss ratio on nine synthetic workload families at two cache sizes, 100\,000 requests, seed 10. Bold entries are the two configurations where SIEVE is worse than LRU --- both are popularity-churn workloads. Computed by the project notebooks.\relax }}{21}{table.caption.17}\protected@file@percent }
+\newlabel{tab:grid}{{12}{21}{Reproduced (Tier 3) miss ratio on nine synthetic workload families at two cache sizes, 100\,000 requests, seed 10. Bold entries are the two configurations where SIEVE is worse than LRU --- both are popularity-churn workloads. Computed by the project notebooks.\relax }{table.caption.17}{}}
+\gdef \LT@ii {\LT@entry 
+    {1}{137.19194pt}\LT@entry 
+    {1}{111.58464pt}\LT@entry 
+    {1}{199.78836pt}}
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Miss ratio across the nine workload families and two cache sizes. The two places where the SIEVE curve sits above the LRU curve are \texttt  {bursty} and \texttt  {phase} at the 10\,\% cache.\relax }}{22}{figure.caption.18}\protected@file@percent }
+\newlabel{fig:r8}{{7}{22}{Miss ratio across the nine workload families and two cache sizes. The two places where the SIEVE curve sits above the LRU curve are \code {bursty} and \code {phase} at the 10\,\% cache.\relax }{figure.caption.18}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {15}Published values versus reproduced values}{22}{section.15}\protected@file@percent }
+\newlabel{sec:pubvsrep}{{15}{22}{Published values versus reproduced values}{section.15}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {13}{\ignorespaces Paper-reported values against what this project measured. ``Not comparable'' means the numbers describe different workloads and must not be subtracted.\relax }}{22}{table.13}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {16}Independent simulation framework}{24}{section.16}\protected@file@percent }
+\newlabel{sec:sim}{{16}{24}{Independent simulation framework}{section.16}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.1}Design}{24}{subsection.16.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {14}{\ignorespaces Workload families in the independent simulation.\relax }}{24}{table.caption.19}\protected@file@percent }
+\newlabel{tab:workloads}{{14}{24}{Workload families in the independent simulation.\relax }{table.caption.19}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.2}Fairness controls}{24}{subsection.16.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.3}What the simulation can and cannot show}{24}{subsection.16.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {17}Extended experimental results}{25}{section.17}\protected@file@percent }
+\newlabel{sec:extended}{{17}{25}{Extended experimental results}{section.17}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {17.1}Where SIEVE wins, and where it does not}{25}{subsection.17.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {17.2}Why the two losses are not noise}{25}{subsection.17.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {17.3}The scan claim, revisited}{25}{subsection.17.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {18}Research gap analysis}{25}{section.18}\protected@file@percent }
+\newlabel{sec:gap}{{18}{25}{Research gap analysis}{section.18}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {18.1}Category A: limitations the authors acknowledge}{25}{subsection.18.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {18.2}Category B: limitations observed in this project}{25}{subsection.18.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {18.3}Category C: newly identified opportunities}{26}{subsection.18.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {18.4}Ranking of the gaps}{26}{subsection.18.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {15}{\ignorespaces Gap ranking by evidence strength, practical relevance, feasibility and testability.\relax }}{26}{table.caption.20}\protected@file@percent }
+\newlabel{tab:gap}{{15}{26}{Gap ranking by evidence strength, practical relevance, feasibility and testability.\relax }{table.caption.20}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {19}Candidate improvements}{26}{section.19}\protected@file@percent }
+\newlabel{sec:cand}{{19}{26}{Candidate improvements}{section.19}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {20}Design and implementation of the selected improvement}{28}{section.20}\protected@file@percent }
+\newlabel{sec:design}{{20}{28}{Design and implementation of the selected improvement}{section.20}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {20.1}The change, precisely}{28}{subsection.20.1}\protected@file@percent }
+\newlabel{lst:sieveg}{{2}{28}{SIEVE-G. The only differences from Algorithm~1 are marked}{lstlisting.2}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {2}{\ignorespaces SIEVE-G. The only differences from Algorithm\nobreakspace  {}1 are marked.}}{28}{lstlisting.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {20.2}Three implementation details that matter}{28}{subsection.20.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {20.3}Why this is not a re-implementation of ARC}{29}{subsection.20.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {20.4}Parameter choice (ablation, before the final comparison)}{29}{subsection.20.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {16}{\ignorespaces Ablation 1: ghost size, cache = 1\,\% of the population, 100\,000 requests. A \emph  {small} ghost wins; at $4C$ the ghost becomes a second cache and the miss ratio is worse than no ghost. Computed by the project notebooks.\relax }}{29}{table.caption.21}\protected@file@percent }
+\newlabel{tab:abl1}{{16}{29}{Ablation 1: ghost size, cache = 1\,\% of the population, 100\,000 requests. A \emph {small} ghost wins; at $4C$ the ghost becomes a second cache and the miss ratio is worse than no ghost. Computed by the project notebooks.\relax }{table.caption.21}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {17}{\ignorespaces Ablation 2: adaptive-reset threshold, cache = 10\,\% of the population. The detector never fires on stationary traffic (no false positives, asserted in the test suite), and the two tightest thresholds tie; the class default $\beta =1.25$ is used. Computed by the project notebooks.\relax }}{29}{table.caption.22}\protected@file@percent }
+\newlabel{tab:abl2}{{17}{29}{Ablation 2: adaptive-reset threshold, cache = 10\,\% of the population. The detector never fires on stationary traffic (no false positives, asserted in the test suite), and the two tightest thresholds tie; the class default $\beta =1.25$ is used. Computed by the project notebooks.\relax }{table.caption.22}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {21}Comparative benchmarking}{29}{section.21}\protected@file@percent }
+\newlabel{sec:bench}{{21}{29}{Comparative benchmarking}{section.21}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {21.1}Design}{29}{subsection.21.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {21.2}Overall result}{30}{subsection.21.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {18}{\ignorespaces Controlled comparison, 16 workload/cache configurations $\times $ 3 seeds. Source: Computed by the improved notebook.\relax }}{30}{table.caption.23}\protected@file@percent }
+\newlabel{tab:cand}{{18}{30}{Controlled comparison, 16 workload/cache configurations $\times $ 3 seeds. Source: Computed by the improved notebook.\relax }{table.caption.23}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {21.3}Where the gain comes from}{30}{subsection.21.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {19}{\ignorespaces Relative miss-ratio change versus SIEVE (\%, negative is better). The gain is concentrated in the two churn workloads; on stationary traffic SIEVE-G is a consistent 1--2\,\% better; on uniform traffic nothing happens, as expected.\relax }}{30}{table.caption.24}\protected@file@percent }
+\newlabel{tab:deltas}{{19}{30}{Relative miss-ratio change versus SIEVE (\%, negative is better). The gain is concentrated in the two churn workloads; on stationary traffic SIEVE-G is a consistent 1--2\,\% better; on uniform traffic nothing happens, as expected.\relax }{table.caption.24}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces Every candidate against the original SIEVE, per workload and cache size. SIEVE-G (blue) is the only bar that is negative nearly everywhere; SIEVE-F is a no-op; SIEVE-AR's positive bars on \texttt  {scan} are the reason it is not selected.\relax }}{30}{figure.caption.25}\protected@file@percent }
+\newlabel{fig:i1}{{8}{30}{Every candidate against the original SIEVE, per workload and cache size. SIEVE-G (blue) is the only bar that is negative nearly everywhere; SIEVE-F is a no-op; SIEVE-AR's positive bars on \code {scan} are the reason it is not selected.\relax }{figure.caption.25}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {21.4}Why the other candidates lost}{31}{subsection.21.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {22}Results and discussion}{31}{section.22}\protected@file@percent }
+\newlabel{sec:results}{{22}{31}{Results and discussion}{section.22}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {22.1}Answers to the research questions}{31}{subsection.22.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {22.2}Secondary metrics}{32}{subsection.22.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {20}{\ignorespaces Byte miss ratio with log-normal object sizes (Zipf $\alpha =1.0$). SIEVE is best or joint-best at every size, which matters for CDNs that pay for bytes. Computed by the project notebooks.\relax }}{32}{table.caption.26}\protected@file@percent }
+\newlabel{tab:byte}{{20}{32}{Byte miss ratio with log-normal object sizes (Zipf $\alpha =1.0$). SIEVE is best or joint-best at every size, which matters for CDNs that pay for bytes. Computed by the project notebooks.\relax }{table.caption.26}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {21}{\ignorespaces Cost per request in pure Python (200\,000 requests, Zipf $\alpha =1.0$). These are \emph  {relative} costs, not throughput claims: the constant factors of Python dominate, and a C implementation would make the ghost lookup a single hash probe. Source: Computed by the improved notebook.\relax }}{32}{table.caption.27}\protected@file@percent }
+\newlabel{tab:cost}{{21}{32}{Cost per request in pure Python (200\,000 requests, Zipf $\alpha =1.0$). These are \emph {relative} costs, not throughput claims: the constant factors of Python dominate, and a C implementation would make the ghost lookup a single hash probe. Source: Computed by the improved notebook.\relax }{table.caption.27}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {22.3}Discussion}{32}{subsection.22.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {23}Limitations and threats to validity}{32}{section.23}\protected@file@percent }
+\newlabel{sec:limits}{{23}{32}{Limitations and threats to validity}{section.23}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {24}Conclusion}{33}{section.24}\protected@file@percent }
+\bibcite{sieve}{1}
+\bibcite{sieve-repo}{2}
+\bibcite{sieve-site}{3}
+\bibcite{libcachesim}{4}
+\bibcite{s3fifo}{5}
+\bibcite{arc}{6}
+\bibcite{clock}{7}
+\bibcite{belady}{8}
+\bibcite{2q}{9}
+\bibcite{lirs}{10}
+\bibcite{cachelib}{11}
+\bibcite{cachelus}{12}
+\@writefile{toc}{\contentsline {section}{\numberline {25}Future work}{34}{section.25}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {A}Viva preparation: likely questions and grounded answers}{35}{appendix.A}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {B}Deliverables, configuration and how to reproduce}{36}{appendix.B}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {22}{\ignorespaces Project deliverables.\relax }}{36}{table.caption.28}\protected@file@percent }
+\newlabel{tab:deliv}{{22}{36}{Project deliverables.\relax }{table.caption.28}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {23}{\ignorespaces Experiment register. Each experiment writes one CSV named after its ID.\relax }}{36}{table.caption.29}\protected@file@percent }
+\newlabel{tab:expreg}{{23}{36}{Experiment register. Each experiment writes one CSV named after its ID.\relax }{table.caption.29}{}}
+\gdef \@abspage@last{37}

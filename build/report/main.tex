@@ -968,7 +968,7 @@ Cache size (\% of 20k objects) & FIFO & LRU & CLOCK & SIEVE & ARC & LFU \\
 \bottomrule
 \end{tabular}
 \caption{Reproduced (Tier 2) object miss ratio versus cache size. Zipf $\alpha=1.0$, 200\,000 requests,
-20\,000 objects, seed 1. Source: \code{exp1\_miss\_ratio\_vs\_size.csv}.}
+20\,000 objects, seed 1. Computed by the project notebooks.}
 \label{tab:exp1}
 \end{table}
 
@@ -1017,7 +1017,7 @@ $\alpha$ & FIFO & LRU & CLOCK & SIEVE & ARC & LFU \\
 \bottomrule
 \end{tabular}
 \caption{Reproduced (Tier 2) miss ratio versus Zipf skewness, cache = 10\,\% of the population,
-200\,000 requests. Source: \code{exp2\_skew\_sensitivity.csv}.}
+200\,000 requests. Computed by the project notebooks.}
 \label{tab:exp2}
 \end{table}
 
@@ -1073,7 +1073,7 @@ Interval (requests) & FIFO & LRU & CLOCK & SIEVE & ARC & LFU \\
 \end{tabular}
 \caption{Reproduced (Tier 2) interval miss ratio across a popularity phase change at request 100\,000
 (windows of 2\,000 requests, $C=2\,000$). Peak after the changeover: LFU 0.734, SIEVE 0.684,
-ARC 0.502, LRU/CLOCK/FIFO 0.448. Source: \code{exp4\_phase\_change.csv}.}
+ARC 0.502, LRU/CLOCK/FIFO 0.448. Computed by the project notebooks.}
 \label{tab:phase}
 \end{table}
 
@@ -1106,7 +1106,7 @@ Scan fraction & FIFO & LRU & CLOCK & SIEVE & ARC & LFU \\
 \bottomrule
 \end{tabular}
 \caption{Reproduced (Tier 3) effect of one-off sequential scans mixed into Zipfian traffic, 10\,\% cache.
-Source: \code{exp5\_scan\_pollution.csv}.}
+Computed by the project notebooks.}
 \label{tab:scan}
 \end{table}
 
@@ -1146,7 +1146,7 @@ bursty   & 1\,\%  & 0.7158 & 0.6845 & 0.6738 & 0.6316 & 0.6114 & 0.6116 \\
 \end{tabular}
 \caption{Reproduced (Tier 3) miss ratio on nine synthetic workload families at two cache sizes,
 100\,000 requests, seed 10. Bold entries are the two configurations where SIEVE is worse than LRU ---
-both are popularity-churn workloads. Source: \code{exp6\_benchmark\_grid\_base.csv}.}
+both are popularity-churn workloads. Computed by the project notebooks.}
 \label{tab:grid}
 \end{table}
 
@@ -1557,7 +1557,7 @@ Ghost size ($\times C$) & 0 (SIEVE) & 0.25 & 0.5 & 1 & 2 & 4 \\
 \end{tabular}
 \caption{Ablation 1: ghost size, cache = 1\,\% of the population, 100\,000 requests. A \emph{small}
 ghost wins; at $4C$ the ghost becomes a second cache and the miss ratio is worse than no ghost.
-Source: \code{exp8\_ablation\_ghost.csv}.}
+Computed by the project notebooks.}
 \label{tab:abl1}
 \end{table}
 
@@ -1576,7 +1576,7 @@ $\beta$ (reset threshold) & SIEVE & 1.15 & 1.25 & 1.35 & 1.5 & 2.0 \\
 \caption{Ablation 2: adaptive-reset threshold, cache = 10\,\% of the population. The detector never
 fires on stationary traffic (no false positives, asserted in the test suite), and the two tightest
 thresholds tie; the class default $\beta=1.25$ is used.
-Source: \code{exp9\_ablation\_window.csv}.}
+Computed by the project notebooks.}
 \label{tab:abl2}
 \end{table}
 
@@ -1617,7 +1617,7 @@ LRU & 0.5667 & $+10.45\,\%$ & \multicolumn{1}{c}{external baseline} \\
 \bottomrule
 \end{tabular}
 \caption{Controlled comparison, 16 workload/cache configurations $\times$ 3 seeds. Source:
-\code{exp7\_candidates.csv}, \code{statistical\_tests.csv}.}
+Computed by the improved notebook.}
 \label{tab:cand}
 \end{table}
 
@@ -1723,7 +1723,7 @@ LRU   & 0.6453 & 0.3524 & 0.2067 \\
 \bottomrule
 \end{tabular}
 \caption{Byte miss ratio with log-normal object sizes (Zipf $\alpha=1.0$). SIEVE is best or joint-best
-at every size, which matters for CDNs that pay for bytes. Source: \code{exp10\_byte\_miss\_ratio.csv}.}
+at every size, which matters for CDNs that pay for bytes. Computed by the project notebooks.}
 \label{tab:byte}
 \end{table}
 
@@ -1747,7 +1747,7 @@ S3-FIFO  & 2\,896 & 2\,730 & 17\,B + ghost ($C$ ids) \\
 \caption{Cost per request in pure Python (200\,000 requests, Zipf $\alpha=1.0$). These are
 \emph{relative} costs, not throughput claims: the constant factors of Python dominate, and a C
 implementation would make the ghost lookup a single hash probe. Source:
-\code{exp11\_cost\_per\_request.csv}, \code{cost\_and\_metadata.csv}.}
+Computed by the improved notebook.}
 \label{tab:cost}
 \end{table}
 
@@ -1966,7 +1966,7 @@ python tests/test_algorithms.py                 # 11/11 validation groups
 
 jupyter nbconvert --to notebook --execute --inplace SIEVE_Original_Implementation.ipynb
 jupyter nbconvert --to notebook --execute --inplace SIEVE_Improved_Implementation.ipynb
-# each notebook writes SIEVE_Experimental_Results/*.csv and figures/*.png
+# each notebook prints its tables and draws its plots inline
 \end{lstlisting}
 
 Runtime: about 2 minutes per notebook on a single CPU core. Seeds: every experiment fixes its seed and

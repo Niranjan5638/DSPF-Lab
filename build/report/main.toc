@@ -1,0 +1,87 @@
+\contentsline {section}{Abstract}{1}{Doc-Start}%
+\contentsline {section}{\numberline {1}Introduction}{4}{section.1}%
+\contentsline {section}{\numberline {2}Background: web caches and cache replacement}{5}{section.2}%
+\contentsline {subsection}{\numberline {2.1}What a web cache is, and what it is measured by}{5}{subsection.2.1}%
+\contentsline {subsection}{\numberline {2.2}Why an eviction algorithm is needed}{5}{subsection.2.2}%
+\contentsline {subsection}{\numberline {2.3}The two properties the paper builds on}{6}{subsection.2.3}%
+\contentsline {section}{\numberline {3}LRU and the existing approaches}{6}{section.3}%
+\contentsline {subsection}{\numberline {3.1}LRU}{6}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}CLOCK, Second Chance, FIFO-Reinsertion}{6}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}Multi-queue and adaptive policies}{6}{subsection.3.3}%
+\contentsline {section}{\numberline {4}Overview of the original paper}{7}{section.4}%
+\contentsline {subsection}{\numberline {4.1}Bibliographic details}{7}{subsection.4.1}%
+\contentsline {subsection}{\numberline {4.2}Contributions claimed by the authors}{7}{subsection.4.2}%
+\contentsline {subsection}{\numberline {4.3}Our reading of what the paper establishes}{7}{subsection.4.3}%
+\contentsline {section}{\numberline {5}Problem statement and research motivation}{7}{section.5}%
+\contentsline {section}{\numberline {6}The SIEVE algorithm}{8}{section.6}%
+\contentsline {subsection}{\numberline {6.1}Data structures}{8}{subsection.6.1}%
+\contentsline {subsection}{\numberline {6.2}Operations}{8}{subsection.6.2}%
+\contentsline {subsection}{\numberline {6.3}Pseudocode}{9}{subsection.6.3}%
+\contentsline {subsection}{\numberline {6.4}Worked example}{9}{subsection.6.4}%
+\contentsline {subsection}{\numberline {6.5}Why it works: lazy promotion, quick demotion, self-adjusting threshold}{9}{subsection.6.5}%
+\contentsline {section}{\numberline {7}Data structures and algorithmic complexity}{10}{section.7}%
+\contentsline {subsection}{\numberline {7.1}Representation used in this project}{10}{subsection.7.1}%
+\contentsline {subsection}{\numberline {7.2}Complexity}{10}{subsection.7.2}%
+\contentsline {section}{\numberline {8}Mathematical and technical analysis}{10}{section.8}%
+\contentsline {subsection}{\numberline {8.1}Notation (from the paper)}{11}{subsection.8.1}%
+\contentsline {subsection}{\numberline {8.2}The paper's invariant}{11}{subsection.8.2}%
+\contentsline {subsection}{\numberline {8.3}Derivation 1: the threshold adapts in the right direction (ours)}{11}{subsection.8.3}%
+\contentsline {subsection}{\numberline {8.4}Derivation 2: expected survival of an object of known popularity (ours)}{11}{subsection.8.4}%
+\contentsline {subsection}{\numberline {8.5}What the analysis does not establish}{12}{subsection.8.5}%
+\contentsline {section}{\numberline {9}Research objectives and questions}{12}{section.9}%
+\contentsline {subsection}{\numberline {9.1}Objectives}{12}{subsection.9.1}%
+\contentsline {subsection}{\numberline {9.2}Research questions}{12}{subsection.9.2}%
+\contentsline {section}{\numberline {10}Literature and source review}{12}{section.10}%
+\contentsline {subsection}{\numberline {10.1}Primary source}{12}{subsection.10.1}%
+\contentsline {subsection}{\numberline {10.2}Verified external sources}{12}{subsection.10.2}%
+\contentsline {subsection}{\numberline {10.3}Datasets: availability and the resulting limitation}{13}{subsection.10.3}%
+\contentsline {section}{\numberline {11}Original algorithm implementation}{14}{section.11}%
+\contentsline {subsection}{\numberline {11.1}Architecture}{14}{subsection.11.1}%
+\contentsline {subsection}{\numberline {11.2}How each algorithmic concept maps to code}{14}{subsection.11.2}%
+\contentsline {subsection}{\numberline {11.3}Interpretation required where the paper is silent}{14}{subsection.11.3}%
+\contentsline {section}{\numberline {12}Testing and validation}{15}{section.12}%
+\contentsline {subsection}{\numberline {12.1}Test strategy}{15}{subsection.12.1}%
+\contentsline {subsection}{\numberline {12.2}Results}{15}{subsection.12.2}%
+\contentsline {section}{\numberline {13}The paper's experimental methodology}{15}{section.13}%
+\contentsline {section}{\numberline {14}Experimental reproduction}{17}{section.14}%
+\contentsline {subsection}{\numberline {14.1}Reproduction tiers}{17}{subsection.14.1}%
+\contentsline {subsection}{\numberline {14.2}Setup used here}{17}{subsection.14.2}%
+\contentsline {subsection}{\numberline {14.3}Result 1: miss ratio and popular-object ratio versus cache size (Fig.\nobreakspace {}\ref {fig:r1})}{17}{subsection.14.3}%
+\contentsline {subsection}{\numberline {14.4}Result 2: sensitivity to popularity skew (Fig.\nobreakspace {}\ref {fig:r3})}{19}{subsection.14.4}%
+\contentsline {subsection}{\numberline {14.5}Result 3: the hand's trajectory (Fig.\nobreakspace {}\ref {fig:r5})}{19}{subsection.14.5}%
+\contentsline {subsection}{\numberline {14.6}Result 4: a phase change (Fig.\nobreakspace {}\ref {fig:r6})}{20}{subsection.14.6}%
+\contentsline {subsection}{\numberline {14.7}Result 5: scans, loops and the nine-workload grid}{21}{subsection.14.7}%
+\contentsline {section}{\numberline {15}Published values versus reproduced values}{22}{section.15}%
+\contentsline {section}{\numberline {16}Independent simulation framework}{24}{section.16}%
+\contentsline {subsection}{\numberline {16.1}Design}{24}{subsection.16.1}%
+\contentsline {subsection}{\numberline {16.2}Fairness controls}{24}{subsection.16.2}%
+\contentsline {subsection}{\numberline {16.3}What the simulation can and cannot show}{24}{subsection.16.3}%
+\contentsline {section}{\numberline {17}Extended experimental results}{25}{section.17}%
+\contentsline {subsection}{\numberline {17.1}Where SIEVE wins, and where it does not}{25}{subsection.17.1}%
+\contentsline {subsection}{\numberline {17.2}Why the two losses are not noise}{25}{subsection.17.2}%
+\contentsline {subsection}{\numberline {17.3}The scan claim, revisited}{25}{subsection.17.3}%
+\contentsline {section}{\numberline {18}Research gap analysis}{25}{section.18}%
+\contentsline {subsection}{\numberline {18.1}Category A: limitations the authors acknowledge}{25}{subsection.18.1}%
+\contentsline {subsection}{\numberline {18.2}Category B: limitations observed in this project}{25}{subsection.18.2}%
+\contentsline {subsection}{\numberline {18.3}Category C: newly identified opportunities}{26}{subsection.18.3}%
+\contentsline {subsection}{\numberline {18.4}Ranking of the gaps}{26}{subsection.18.4}%
+\contentsline {section}{\numberline {19}Candidate improvements}{26}{section.19}%
+\contentsline {section}{\numberline {20}Design and implementation of the selected improvement}{28}{section.20}%
+\contentsline {subsection}{\numberline {20.1}The change, precisely}{28}{subsection.20.1}%
+\contentsline {subsection}{\numberline {20.2}Three implementation details that matter}{28}{subsection.20.2}%
+\contentsline {subsection}{\numberline {20.3}Why this is not a re-implementation of ARC}{29}{subsection.20.3}%
+\contentsline {subsection}{\numberline {20.4}Parameter choice (ablation, before the final comparison)}{29}{subsection.20.4}%
+\contentsline {section}{\numberline {21}Comparative benchmarking}{29}{section.21}%
+\contentsline {subsection}{\numberline {21.1}Design}{29}{subsection.21.1}%
+\contentsline {subsection}{\numberline {21.2}Overall result}{30}{subsection.21.2}%
+\contentsline {subsection}{\numberline {21.3}Where the gain comes from}{30}{subsection.21.3}%
+\contentsline {subsection}{\numberline {21.4}Why the other candidates lost}{31}{subsection.21.4}%
+\contentsline {section}{\numberline {22}Results and discussion}{31}{section.22}%
+\contentsline {subsection}{\numberline {22.1}Answers to the research questions}{31}{subsection.22.1}%
+\contentsline {subsection}{\numberline {22.2}Secondary metrics}{32}{subsection.22.2}%
+\contentsline {subsection}{\numberline {22.3}Discussion}{32}{subsection.22.3}%
+\contentsline {section}{\numberline {23}Limitations and threats to validity}{32}{section.23}%
+\contentsline {section}{\numberline {24}Conclusion}{33}{section.24}%
+\contentsline {section}{\numberline {25}Future work}{34}{section.25}%
+\contentsline {section}{\numberline {A}Viva preparation: likely questions and grounded answers}{35}{appendix.A}%
+\contentsline {section}{\numberline {B}Deliverables, configuration and how to reproduce}{36}{appendix.B}%
