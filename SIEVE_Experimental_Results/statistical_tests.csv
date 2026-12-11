@@ -1,6 +1,0 @@
-comparison,n_pairs,mean_change_pct,t_stat,p_value,significant_at_5pct
-SIEVE-G vs SIEVE,48,-3.205,-4.922,1e-05,True
-SIEVE-GAR vs SIEVE,48,-2.996,-4.019,0.00021,True
-SIEVE-AR vs SIEVE,48,-1.165,-1.863,0.06876,False
-SIEVE-Seg vs SIEVE,48,-0.763,-4.673,3e-05,True
-SIEVE-F vs SIEVE,48,0.24,2.033,0.04773,True

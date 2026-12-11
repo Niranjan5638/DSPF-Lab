@@ -39,24 +39,8 @@ SIEVE_Research_Project/
 ├── SIEVE_Research_Report.pdf            37-page report
 ├── SIEVE_Research_Presentation.pptx     15-slide deck, DSPF 8-section format, IIIT Bhopal branding,
 │                                        WCAG-AA contrast (lowest text/background ratio 6.1:1)
-├── SIEVE_Original_Implementation.ipynb  reconstruction + validation + reproduction (E1–E6)
-├── SIEVE_Improved_Implementation.ipynb  gap analysis + candidates + benchmarking (E7–E11)
-├── SIEVE_Experimental_Results/
-│   ├── exp1_miss_ratio_vs_size.csv
-│   ├── exp2_skew_sensitivity.csv
-│   ├── exp3_hand_movement.csv
-│   ├── exp4_phase_change.csv
-│   ├── exp5_scan_pollution.csv
-│   ├── exp6_benchmark_grid_base.csv
-│   ├── exp7_candidates.csv
-│   ├── exp8_ablation_ghost.csv
-│   ├── exp9_ablation_window.csv
-│   ├── exp10_byte_miss_ratio.csv
-│   ├── exp11_cost_per_request.csv
-│   ├── cost_and_metadata.csv
-│   ├── statistical_tests.csv
-│   ├── published_vs_reproduced.csv
-│   └── figures/                         nine PNG figures (fig_r1…fig_r8, fig_i1)
+├── SIEVE_Original_Implementation.ipynb  SIEVE step by step: build it, check it, reproduce it
+├── SIEVE_Improved_Implementation.ipynb  find SIEVE's weak spot, fix it with SIEVE-G, measure it
 ├── src/sievesim/                        the simulator package
 │   ├── core.py                          FIFO, LRU, CLOCK, SIEVE, LFU, ARC, S3-FIFO
 │   ├── variants.py                      SIEVE-G, SIEVE-F, SIEVE-Seg, SIEVE-AR, SIEVE-GAR
@@ -155,6 +139,8 @@ importable as `sievesim` if `src` is on the path).
   PNGs into `SIEVE_Experimental_Results/figures/`.
 * Tables in the report are transcriptions of specific CSV files; the report states the source file in
   every table caption.
+* Results live inside the notebooks now (printed tables and inline plots), so nothing has to be
+  regenerated outside them. If you want the CSVs back, the notebooks print every table they use.
 * To rebuild the deck: `python build/make_deck.py` (requires `python-pptx`). It needs the
   institute logo at `/scratch/work/logos/logo_b.png` — see §15 for its source.
 * To rebuild the notebooks from the package sources: `python build/make_notebooks.py`, then execute
@@ -172,6 +158,9 @@ importable as `sievesim` if `src` is on the path).
 * **ns/request** — Python wall-clock per request. A *relative* cost, not a throughput claim.
 * **Tiers** — Tier 1 = same data and setup, Tier 2 = same method with a substitute trace,
   Tier 3 = controlled approximation of the claim.
+* **The notebooks are self-contained.** Each one builds its own data structures, generates its own
+  traces and prints or plots every result inline, so there are no CSV or figure files to manage: run
+  the notebook and the numbers appear in it.
 
 Headline results (all measured, all reproducible from the CSVs):
 

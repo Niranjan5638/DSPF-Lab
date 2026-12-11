@@ -1,9 +1,0 @@
-algo,cost @ 1% cache (ns/req),cost @ 10% cache (ns/req),metadata
-ARC,2467.0,2339.0,17 B + ghost lists (2 x C ids)
-CLOCK,1462.0,1275.0,17 B (2 ptr + 1 flag byte)
-FIFO,1452.0,1247.0,16 B (2 ptr + list)
-LRU,1391.0,1237.0,16 B
-S3-FIFO,2896.0,2730.0,17 B + ghost (C ids)
-SIEVE,2157.0,1845.0,17 B
-SIEVE-AR,2420.0,2232.0,17 B + 3 ints per cache
-SIEVE-G,2820.0,2516.0,17 B in cache + 2 B amortised ghost (0.25 x C ids)
